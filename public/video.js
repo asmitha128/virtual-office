@@ -1,10 +1,12 @@
 // video.js — proximity video & audio using WebRTC.
 //
 // The idea:
-//   - Every ~200ms we check how far we are from everyone else.
-//   - Closer than CONNECT_DISTANCE  → start a video call with them.
-//   - Further than DISCONNECT_DISTANCE → hang up.
-//   - The gap between the two numbers stops calls flickering on/off at the edge.
+//   - Every ~200ms we decide who we should be in a call with.
+//   - Private rooms (meeting room, huddle room): everyone in the SAME room is in
+//     one call, however far apart; nobody outside can hear in, even right by the wall.
+//     Those calls go through the LiveKit media server (meeting.js), so 20+ people work.
+//   - Everywhere else: closer than CONNECT_DISTANCE → peer-to-peer call (this file);
+//     further than DISCONNECT_DISTANCE → hang up. The gap stops calls flickering at the edge.
 //
 // WebRTC sends video/audio DIRECTLY between browsers (peer-to-peer).
 // But to set up a call, the two browsers first need to swap a few messages
@@ -14,7 +16,7 @@
 const CONNECT_DISTANCE = 120;    // px (~4 tiles)
 const DISCONNECT_DISTANCE = 170; // px (~5 tiles)
 const FULL_VOLUME_DISTANCE = 60; // closer than this = full volume
-const MAX_PEERS = 6;             // peer-to-peer gets heavy beyond ~6 calls per person
+const MAX_PEERS = 6;             // peer-to-peer gets heavy beyond ~6 calls per person (rooms use LiveKit instead)
 
 // STUN server: a free public service that tells your browser its public internet
 // address, so the other browser knows where to send video.
@@ -27,6 +29,12 @@ function initVideo(socket, scene) {
 
   const peers = {}; // other player's id -> { pc, tile, video, stream, queue }
   let localStream = null;
+
+  // Make video tiles smaller as more people join, so 20 fit on screen
+  new MutationObserver(() => {
+    const n = strip.children.length;
+    strip.dataset.size = n > 12 ? "small" : n > 6 ? "medium" : "large";
+  }).observe(strip, { childList: true });
 
   // ---------- 1. Get our camera + mic ----------
   async function startMedia() {
@@ -157,6 +165,7 @@ function initVideo(socket, scene) {
 
   function closeAll() {
     Object.keys(peers).forEach((id) => closePeer(id, false));
+    meeting.leaveNow();
   }
 
   // Run a step for one call, after the previous steps for that call have finished
@@ -171,7 +180,8 @@ function initVideo(socket, scene) {
   socket.on("signal", ({ from, data }) => {
     if (data.type === "offer") {
       if (peers[from]) closePeer(from, false); // replace any old, stale call
-      if (!canTalkTo(from) || Object.keys(peers).length >= MAX_PEERS) {
+      const inRoom = scene.me && privateRoomAt(scene.me.sprite.x, scene.me.sprite.y);
+      if (inRoom || !canTalkTo(from) || Object.keys(peers).length >= MAX_PEERS) {
         send(from, { type: "hangup" });        // politely decline
         return;
       }
@@ -207,23 +217,34 @@ function initVideo(socket, scene) {
   function updateProximity() {
     const me = scene.me;
     if (!me) return;
+    const myRoom = privateRoomAt(me.sprite.x, me.sprite.y); // "m", "h" or null
+
+    // In a private room → the LiveKit meeting call handles everything (busy = stay out)
+    meeting.setRoom(myRoom && me.status !== "busy" ? myRoom : null);
 
     for (const [id, player] of Object.entries(scene.players)) {
       if (id === scene.selfId) continue;
 
       // Use the position the server last told us (same numbers the other browser
       // uses), not the smoothed on-screen position.
+      const theirRoom = privateRoomAt(player.targetX, player.targetY);
       const d = Phaser.Math.Distance.Between(me.sprite.x, me.sprite.y, player.targetX, player.targetY);
-      const peer = peers[id];
 
+      // Peer-to-peer only when BOTH of us are in open space (rooms use LiveKit,
+      // and walls mean nobody outside a room can hear in)
+      const bothOutside = !myRoom && !theirRoom;
+      const shouldStart = bothOutside && d < CONNECT_DISTANCE;
+      const shouldKeep = bothOutside && d <= DISCONNECT_DISTANCE;
+
+      const peer = peers[id];
       if (!peer) {
         // Only ONE side may start the call, or both would call each other at once.
         // Rule: the player whose id sorts first calls. Both browsers agree on that.
         const iStart = scene.selfId < id;
-        if (iStart && d < CONNECT_DISTANCE && canTalkTo(id) && Object.keys(peers).length < MAX_PEERS) {
+        if (iStart && shouldStart && canTalkTo(id) && Object.keys(peers).length < MAX_PEERS) {
           call(id);
         }
-      } else if (d > DISCONNECT_DISTANCE || !canTalkTo(id)) {
+      } else if (!shouldKeep || !canTalkTo(id)) {
         closePeer(id, true); // either side may hang up
       } else {
         // Closer = louder: full volume within 60px, fading to 20% at the edge
@@ -233,6 +254,13 @@ function initVideo(socket, scene) {
     }
   }
 
+  // The meeting-room call (LiveKit) shares our camera and tile helpers
+  const meeting = initMeeting(socket, scene, {
+    getLocalStream: () => localStream,
+    addTile,
+    notice: (text) => scene.ui.addNotice(text),
+  });
+
   // What game.js can use
-  return { startMedia, updateProximity, closePeer, closeAll, peers };
+  return { startMedia, updateProximity, closePeer, closeAll, peers, meeting };
 }

@@ -1,6 +1,7 @@
 // game.js — the Phaser game: draws the office, moves you around, and shows everyone else.
 const TILE = 32;
 const SPEED = 160;          // pixels per second
+const HITBOX_RADIUS = 11;   // our avatar's collision circle (22px wide; doors are 32px)
 const SEND_INTERVAL = 50;   // send our position at most every 50ms (20 times a second)
 const BUBBLE_TIME = 4000;   // chat bubbles disappear after 4 seconds
 const PROXIMITY_CHECK_INTERVAL = 200; // check who's nearby 5 times a second (every frame is overkill)
@@ -32,6 +33,20 @@ class OfficeScene extends Phaser.Scene {
     const tileset = this.map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0);
     this.layer = this.map.createLayer(0, tileset, 0, 0);
     this.layer.setCollision(SOLID_TILES);
+
+    // Room name signs painted on the floor
+    for (const sign of ROOM_SIGNS) {
+      this.add
+        .text(sign.col * TILE, sign.row * TILE, sign.text.toUpperCase(), {
+          fontSize: "10px",
+          fontFamily: "system-ui, sans-serif",
+          fontStyle: "bold",
+          color: "#3d405b",
+        })
+        .setOrigin(0.5)
+        .setAlpha(0.6)
+        .setDepth(1);
+    }
 
     // Camera: stay inside the map, zoomed in a bit
     this.cameras.main.setBounds(0, 0, this.map.widthInPixels, this.map.heightInPixels);
@@ -166,7 +181,8 @@ class OfficeScene extends Phaser.Scene {
     }
 
     if (isMe) {
-      sprite.body.setCircle(11, 3, 3);                                // round hitbox
+      // Round hitbox, centred in the 28px avatar image
+      sprite.body.setCircle(HITBOX_RADIUS, 14 - HITBOX_RADIUS, 14 - HITBOX_RADIUS);
       player.collider = this.physics.add.collider(sprite, this.layer); // can't walk through walls/desks
       this.cameras.main.startFollow(sprite, true, 0.15, 0.15);
     }
@@ -235,6 +251,12 @@ class OfficeScene extends Phaser.Scene {
       dy = (this.cursors.down.isDown || this.wasd.S.isDown ? 1 : 0) - (this.cursors.up.isDown || this.wasd.W.isDown ? 1 : 0);
     }
     const velocity = new Phaser.Math.Vector2(dx, dy).normalize().scale(SPEED); // normalize so diagonal isn't faster
+
+    // Corner sliding: walking straight into a wall with a doorway partly in front
+    // of you nudges you sideways into the doorway, so you don't have to line up perfectly.
+    if (dx === 0 && dy !== 0) velocity.x = this.slideTowardGap(me.sprite.x, me.sprite.y, dy, "vertical");
+    if (dy === 0 && dx !== 0) velocity.y = this.slideTowardGap(me.sprite.y, me.sprite.x, dx, "horizontal");
+
     me.sprite.setVelocity(velocity.x, velocity.y);
 
     // --- Tell the server, but not every frame (that would be 60 messages/sec) ---
@@ -260,14 +282,50 @@ class OfficeScene extends Phaser.Scene {
   }
 
   // ---------- Helpers ----------
-  updateZoneLabel() {
-    const col = Math.floor(this.me.sprite.x / TILE);
-    const row = Math.floor(this.me.sprite.y / TILE);
+
+  // Can you stand on this tile? (inside the map and not a wall/desk/plant)
+  isWalkable(col, row) {
     const ch = OFFICE_MAP[row]?.[col];
-    const zone = ZONE_NAMES[ch] || "Open Office";
-    if (zone !== this.currentZone) {
-      this.currentZone = zone;
-      document.getElementById("zone-label").textContent = zone;
+    return ch !== undefined && !SOLID_TILES.includes(TILE_INDEX[ch]);
+  }
+
+  // Corner sliding. Works for both directions:
+  //   vertical   → side = x, along = y, returns a sideways x-velocity
+  //   horizontal → side = y, along = x, returns a sideways y-velocity
+  // "dir" is -1 or +1: which way along we're walking.
+  slideTowardGap(side, along, dir, axis) {
+    // The row (or column) of tiles just ahead of us
+    const ahead = Math.floor((along + dir * (HITBOX_RADIUS + 2)) / TILE);
+    // The two tiles our body overlaps sideways (left/right edge, or top/bottom edge)
+    const a = Math.floor((side - HITBOX_RADIUS) / TILE);
+    const b = Math.floor((side + HITBOX_RADIUS) / TILE);
+    if (a === b) return 0; // we fit entirely within one tile column: nothing to fix
+
+    const free = (n) => (axis === "vertical" ? this.isWalkable(n, ahead) : this.isWalkable(ahead, n));
+    let target = null;
+    if (free(a) && !free(b)) target = a * TILE + TILE / 2; // the gap is on the left/top side
+    if (free(b) && !free(a)) target = b * TILE + TILE / 2; // the gap is on the right/bottom side
+    if (target === null) return 0;                         // both free (open floor) or both blocked (wall)
+
+    // Slide toward the middle of the gap; slow down as we arrive so we don't overshoot
+    return Phaser.Math.Clamp((target - side) * 12, -SPEED, SPEED);
+  }
+  // Top-bar label: where am I? In a private room, also how many people are in it.
+  updateZoneLabel() {
+    const { x, y } = this.me.sprite;
+    let text = ZONE_NAMES[tileCharAt(x, y)] || "Open Office";
+
+    const room = privateRoomAt(x, y);
+    if (room) {
+      const here = Object.values(this.players).filter(
+        (p) => p === this.me || privateRoomAt(p.targetX, p.targetY) === room
+      ).length;
+      text = `🔒 ${text} · ${here} here`;
+    }
+
+    if (text !== this.currentZone) {
+      this.currentZone = text;
+      document.getElementById("zone-label").textContent = text;
     }
   }
 
@@ -313,7 +371,12 @@ class OfficeScene extends Phaser.Scene {
     tile(5, (x) => {
       g.fillStyle(0xcdb9e6).fillRect(x, 0, TILE, TILE);
     });
-    g.generateTexture("tiles", TILE * 6, TILE);
+    // 6: huddle room floor
+    tile(6, (x) => {
+      g.fillStyle(0xc8e6c9).fillRect(x, 0, TILE, TILE);
+      g.lineStyle(1, 0xb2d8b4).strokeRect(x + 0.5, 0.5, TILE - 1, TILE - 1);
+    });
+    g.generateTexture("tiles", TILE * 7, TILE);
     g.clear();
 
     // Avatar: white circle with an outline — tinted per player

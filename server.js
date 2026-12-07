@@ -3,6 +3,8 @@ const express = require("express");
 const http = require("http");
 const path = require("path");
 const { Server } = require("socket.io");
+const { AccessToken } = require("livekit-server-sdk");
+const { privateRoomAt, PRIVATE_ROOMS, ZONE_NAMES } = require("./public/map.js"); // same map the browser uses
 
 const app = express();
 const server = http.createServer(app); // Socket.io needs a raw HTTP server to attach to
@@ -12,6 +14,16 @@ const PORT = process.env.PORT || 3000;
 // Serve our game files, and Phaser straight from node_modules (no CDN needed)
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/lib/phaser", express.static(path.join(__dirname, "node_modules/phaser/dist")));
+app.use("/lib/livekit", express.static(path.join(__dirname, "node_modules/livekit-client/dist")));
+
+// LiveKit media server (used for meeting rooms). These defaults match `livekit-server --dev`.
+// When deployed, set these as environment variables instead. Never put real secrets in code.
+const LIVEKIT_URL = process.env.LIVEKIT_URL || "ws://localhost:7880";
+const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || "devkey";
+const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || "secret";
+// Prefix for LiveKit room names, so two copies of the office (e.g. a test copy and
+// your real one) can share one LiveKit server without ending up in each other's calls.
+const LIVEKIT_ROOM_PREFIX = process.env.LIVEKIT_ROOM_PREFIX || "office";
 
 // All connected players, keyed by socket id: { id, name, x, y, color }
 const players = {};
@@ -140,7 +152,31 @@ io.on("connection", (socket) => {
     io.to(to).emit("signal", { from: socket.id, data });      // io.to(id) = just that one player
   });
 
-  // 6. A player left (closed tab, lost wifi, etc.)
+  // 6. "Can I join the call in this room?" → if they're really standing in it, give them
+  //    a LiveKit access token: a signed pass that only works for that one room, for a short time.
+  //    The browser shows it to the LiveKit server, which checks our signature.
+  socket.on("roomToken", async (roomId, reply) => {
+    if (typeof reply !== "function") return;
+    const p = players[socket.id];
+    if (!p || !PRIVATE_ROOMS.includes(roomId)) return reply({ error: "Unknown room" });
+    // Check with OUR copy of their position, not what the browser claims
+    if (privateRoomAt(p.x, p.y) !== roomId) return reply({ error: "You're not in that room" });
+
+    try {
+      const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+        identity: p.id, // LiveKit knows each person by their socket id…
+        name: p.name,   // …and shows this name
+        ttl: "10m",     // the pass is only valid for joining in the next 10 minutes
+      });
+      token.addGrant({ roomJoin: true, room: `${LIVEKIT_ROOM_PREFIX}-${roomId}`, canPublish: true, canSubscribe: true });
+      reply({ url: LIVEKIT_URL, token: await token.toJwt(), roomName: ZONE_NAMES[roomId] });
+    } catch (err) {
+      console.error("Could not create LiveKit token:", err);
+      reply({ error: "Server error" });
+    }
+  });
+
+  // 7. A player left (closed tab, lost wifi, etc.)
   socket.on("disconnect", () => {
     const p = players[socket.id];
     if (!p) return;

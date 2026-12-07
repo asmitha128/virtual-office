@@ -2,12 +2,13 @@
 
 A small browser-based virtual office for teams of 20–30 people. Everyone gets an avatar on a 2D office map and walks around in real time. **Walk up to someone and a video call starts automatically; walk away and it ends**, just like stopping by a colleague's desk.
 
-> **Status:** Step 3 of 8 done. Movement, group and private chat, status and proximity video/audio work. See the [Roadmap](#roadmap).
+> **Status:** Step 4 of 8 done. Movement, group and private chat, status, proximity video/audio, and private meeting rooms (via a LiveKit media server) work. See the [Roadmap](#roadmap).
 
 ## Features
 
 - Walk around a shared office with arrow keys or WASD; walls and desks block you
 - **Proximity video & audio:** within ~4 tiles of someone, you see and hear them; the closer you are, the louder they are; move ~5 tiles away and the call ends
+- **Private rooms for big meetings:** everyone inside the Meeting Room (or the Huddle Room) is in one call, however far apart they stand. Room calls run through a **LiveKit media server**, so large meetings don't overload anyone's laptop. Whoever is talking gets a green outline, and tiles shrink as more people join. Walls give privacy: nobody outside can hear in, even standing right by the wall. The top bar shows e.g. **🔒 Meeting Room · 3 here**
 - Mic and camera on/off buttons; people without a camera can still see and hear others
 - Busy people get no calls
 - See everyone else move live, with name labels
@@ -27,7 +28,8 @@ A small browser-based virtual office for teams of 20–30 people. Everyone gets 
 | Real-time communication | **Socket.io** (WebSockets) | Keeps an open connection to every player so position updates arrive instantly |
 | Game / rendering | **Phaser 3** | 2D game framework: tilemaps, sprites, physics, collisions, camera |
 | Map | Text-based map (`public/map.js`); a **Tiled** map will replace it later | Easy to read and edit |
-| Audio / video | **WebRTC** (built into browsers) | Direct peer-to-peer calls between nearby players; video never passes through our server |
+| Audio / video (open space) | **WebRTC** peer-to-peer (built into browsers) | Small walk-up conversations; video goes browser-to-browser, no server cost |
+| Audio / video (meeting rooms) | **LiveKit** (open-source SFU media server) + `livekit-client` / `livekit-server-sdk` | Large meetings: each person uploads once, the media server forwards to everyone |
 
 Everything is JavaScript, on both the server and the browser.
 
@@ -45,14 +47,17 @@ flowchart LR
     end
     subgraph Server["Node.js server (server.js)"]
         EX[Express<br/>serves HTML/JS files]
-        IO[Socket.io<br/>players, chat history,<br/>broadcasting]
+        IO[Socket.io<br/>players, chat history,<br/>broadcasting, room passes]
     end
+    LK[(LiveKit media server<br/>meeting-room calls)]
 
     PA -- "HTTP: load page" --> EX
     PB -- "HTTP: load page" --> EX
     PA <-- "WebSocket: join / move / chat / status / signal" --> IO
     PB <-- "WebSocket: join / move / chat / status / signal" --> IO
-    PA <-. "WebRTC: video + audio (peer-to-peer)" .-> PB
+    PA <-. "WebRTC: video + audio (peer-to-peer, open space)" .-> PB
+    PA <-. "WebRTC via SFU (inside rooms)" .-> LK
+    PB <-. "WebRTC via SFU (inside rooms)" .-> LK
 ```
 
 ### How it works
@@ -73,6 +78,38 @@ The server holds the single official list of who is online and where they are. B
 - **Late joiners**, who get the full current state the moment they connect
 - **Reconnects**, where a player who drops and reconnects is re-synced automatically
 - **Validation**, since the server ignores malformed messages (and will later reject impossible moves)
+
+### Two kinds of calls: peer-to-peer and SFU
+
+| | Open space (walk up to someone) | Private rooms (Meeting / Huddle Room) |
+|---|---|---|
+| Technology | Peer-to-peer WebRTC (`video.js`) | LiveKit SFU (`meeting.js`) |
+| Typical size | 2–5 people | Up to 20+ people |
+| Your upload | One copy of your video **per person** | **One** copy, whatever the size |
+| Server cost | None (video never touches a server) | A media server forwards the video |
+
+**Why both?** Peer-to-peer is free and fast for small groups, but each person uploads their video once per participant. In a 20-person meeting that's 19 uploads per laptop, which is too much. An **SFU** (Selective Forwarding Unit) receives each person's video **once** and forwards it to everyone else. It also sends smaller versions to small tiles (*simulcast* + *adaptive stream*). So each case uses the tool that fits it.
+
+**Joining a room call:**
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as Our server
+    participant L as LiveKit
+    Note over B: Player walks into the Meeting Room
+    B->>S: move (latest position)
+    B->>S: roomToken("m")
+    S->>S: Is this player really in room "m"? (server's own copy of their position)
+    S-->>B: signed access token, valid for room "m" only, 10 minutes
+    B->>L: connect(token)
+    L->>L: Check the token's signature
+    B->>L: publish camera + mic (once)
+    L-->>B: everyone else's audio/video
+    Note over B: Player walks out → disconnect, keep the camera on for open-space calls
+```
+
+The **access token** is a signed pass (a JWT) made with a secret only our server knows. The browser can't make or change one, so nobody can join a room's call without actually walking into the room.
 
 ### How proximity video works
 
@@ -96,11 +133,19 @@ sequenceDiagram
     S->>A: signal: hangup
 ```
 
-- **Proximity check:** every 200 ms each browser measures the distance to every other player. Closer than **120 px** (~4 tiles) → call. Further than **170 px** (~5 tiles) → hang up. The gap between the two numbers (*hysteresis*) stops calls flickering on and off when someone stands right at the edge.
+- **Who should I be in a call with?** Every 200 ms each browser checks every other player:
+
+  | Where are we? | Rule |
+  |---|---|
+  | Both in the **same private room** | One shared LiveKit call, at any distance |
+  | One inside a private room, the other outside (or in a different room) | **No call**, even if they're right next to each other through the wall |
+  | Both in open space (open office, lounge) | Closer than **120 px** (~4 tiles) → call. Further than **170 px** (~5 tiles) → hang up |
+
+  In open space, the gap between the two numbers (*hysteresis*) stops calls flickering on and off when someone stands right at the edge. Which room a position belongs to comes straight from the map letters (`m` = Meeting Room, `h` = Huddle Room), via `privateRoomAt(x, y)` in `map.js`.
 - **Who calls whom:** if both browsers started a call at the same moment, the two calls would collide. Rule: the player whose id sorts first makes the call; the other answers. Both browsers apply the same rule, so they always agree.
 - **Volume by distance:** full volume within 60 px, fading to 20% at the edge, so a conversation across the room sounds further away.
 - **Busy:** nobody starts or accepts a call with a busy person. Switching to busy ends your current calls.
-- **Limit:** at most 6 calls per person. In peer-to-peer, each browser uploads its video once *per call*, so large groups need a media server (see [Known limitations](#known-limitations)).
+- **Limit:** at most 6 peer-to-peer calls per person in open space. Rooms have no such limit, because they use LiveKit. In peer-to-peer, each browser uploads its video once *per call*, so large groups need a media server (see [Known limitations](#known-limitations)).
 - **No camera?** The browser asks to receive only, so you can still see and hear others.
 - **Background tabs:** browsers pause games in hidden tabs, so the proximity check runs on a normal timer instead of the game loop. You still get connected when someone walks up to you while the office tab is in the background.
 
@@ -120,6 +165,7 @@ sequenceDiagram
 | `chatError` | server → sender | `text` | Your message was rejected (sending too fast, or the person left) |
 | `setStatus` | client → server | `"available"`, `"busy"` or `"away"` | Change my status |
 | `playerStatus` | server → all | `{ id, status }` | Someone's status changed |
+| `roomToken` | client → server (with reply) | `"m"` or `"h"` → `{ url, token, roomName }` or `{ error }` | Ask for a LiveKit pass for the room you're standing in |
 | `signal` | client → server | `{ to, data }` | WebRTC setup message for one player (`data.type`: `offer`, `answer`, `candidate` or `hangup`) |
 | `signal` | server → one client | `{ from, data }` | The same message, delivered to that player only |
 | `playerLeft` | server → all | `id` | Someone disconnected |
@@ -135,9 +181,10 @@ ashproj/
 └── public/            # Everything the browser loads
     ├── index.html     # Page: join screen, HUD, loads the scripts
     ├── style.css      # Styling for join screen and HUD
-    ├── map.js         # Office layout as text (# wall, D desk, m meeting room…)
+    ├── map.js         # Office layout as text (# wall, D desk, m/h private rooms…) + room helpers
     ├── ui.js          # Chat panel (group + private tabs), status picker, avatar menu
-    ├── video.js       # Proximity video/audio: camera, WebRTC calls, video tiles
+    ├── video.js       # Camera/mic, peer-to-peer calls in open space, video tiles
+    ├── meeting.js     # Room calls through LiveKit (join/leave as you walk in/out)
     └── game.js        # Phaser game: map, movement, networking, avatars, bubbles
 ```
 
@@ -145,16 +192,29 @@ ashproj/
 
 ## Running locally
 
-Requirements: [Node.js](https://nodejs.org) 18 or newer.
+Requirements: [Node.js](https://nodejs.org) 18 or newer, and [LiveKit server](https://docs.livekit.io/home/self-hosting/local/) for meeting rooms (`brew install livekit` on macOS).
 
 ```bash
-npm install     # download dependencies (express, socket.io, phaser)
+livekit-server --dev   # terminal 1: media server for meeting rooms (port 7880)
+```
+
+```bash
+npm install     # terminal 2: download dependencies
 npm start       # start the server
 # or, while developing:
 npm run dev     # same, but restarts automatically whenever you save a file
 ```
 
 Open **http://localhost:3000** in two or more browser tabs, join with different names, and walk around with arrow keys or WASD. Allow camera and microphone access when asked, then walk two avatars next to each other to start a video call.
+
+### Configuration
+
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3000` | Port for the office server |
+| `LIVEKIT_URL` | `ws://localhost:7880` | Where browsers reach LiveKit |
+| `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | `devkey` / `secret` | Must match LiveKit. The defaults only work with `livekit-server --dev`; use real values when deployed and never commit them |
+| `LIVEKIT_ROOM_PREFIX` | `office` | Prefix for LiveKit room names, so two copies of the office (e.g. tests and real use) can share one LiveKit server |
 
 > Tip: with two tabs on one laptop you'll hear echo. Mute one tab's mic, or test with a friend on another laptop on the same Wi-Fi (open `http://<your-laptop-ip>:3000`; browsers only allow the camera on `localhost` or HTTPS, so on another laptop the camera works only after deployment).
 
@@ -177,6 +237,7 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 - **Spread-out spawn points:** new players appear at a random spot in the corridor, not all on one tile, so joining doesn't instantly put everyone in one big call.
 - **Crash-proof signal relay:** the server checks every `signal` message's shape before using it, because a single bad message could otherwise crash the server for everyone.
 - **Ordered WebRTC steps:** messages for one call are processed strictly one after another (a promise queue), so a network-route message can never be applied before the offer it belongs to.
+- **Corner sliding:** doors are one tile (32 px) wide and the avatar's hitbox is 22 px, so walking straight through needs near-perfect alignment. When you walk into a wall and a doorway is partly in front of you, the game slides you sideways into it, as many classic 2D games do. On open floor and against solid walls it does nothing.
 - **Zones read from the map:** the HUD shows "Meeting Room" or "Lounge" based on the tile under you. The same logic will decide who can hear whom.
 
 ---
@@ -187,7 +248,7 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 - [x] **Step 2:** Text chat + player status (available / busy / away)
 - [x] **Step 3:** Proximity video/audio with WebRTC (connect when near, hang up when far)
 - [x] **Extra:** Private messages (click an avatar → Message)
-- [ ] **Step 4:** Meeting-room zones: everyone in the room hears each other
+- [x] **Step 4:** Private rooms: everyone in the room hears each other; walls give privacy
 - [ ] **Step 5:** Screen sharing
 - [ ] **Step 6:** Real pixel-art map made in Tiled + walking animations
 - [ ] **Step 7:** One unique feature (e.g. focus-mode desks)
@@ -198,11 +259,29 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 ## Known limitations
 
 - **No TURN server yet.** Calls use a free public STUN server to find each browser's address. That works on home and most mobile networks, but strict office or university firewalls can block direct connections. A TURN server (which relays video when a direct route is impossible) will be added at deployment.
-- **Peer-to-peer doesn't scale to big groups.** Fine for conversations of 2–6 people. Large meetings would need a media server (SFU) such as LiveKit or mediasoup.
+- **Meeting size verified so far: 10 people.** A 10-person meeting (all 10 simulated on one laptop) connected fully in 4 seconds with no errors, each person uploading ~0.11 Mbps. A 20-person run on the same laptop failed because the single test laptop ran out of CPU decoding 380 video streams at once; in real use each laptop handles only its own 19 incoming streams. A proper 20+ test, with simulated users on a cloud machine, is planned for deployment.
+- **Open-space groups are capped at 6 calls per person** (peer-to-peer). Bigger crowds should use a room.
 - **Private messages aren't saved.** Refreshing the page or reconnecting clears your private chats (group chat keeps its last 50 messages).
+- **Room calls need the LiveKit server running.** If it isn't, the chat shows "Couldn't reach the meeting media server" and retries every 5 seconds.
 - **Camera needs HTTPS** on anything other than `localhost`, which deployment will provide.
 
 ## Changelog
+
+### Meeting rooms through LiveKit (20-person meetings)
+- `meeting.js` (new): joins the room's LiveKit call when you walk in and leaves when you walk out (one join/leave at a time, always ending in the right room); publishes camera + mic with simulcast; adaptive stream and dynacast to save bandwidth; green outline on whoever is speaking; clear notice and retry if LiveKit is unreachable
+- `server.js`: `roomToken` request that checks the player is really in that room (using the server's copy of their position) before issuing a 10-minute LiveKit token for that room only; LiveKit settings from environment variables; serves the LiveKit browser library
+- `map.js`: also loaded by the server, so browser and server use the same room boundaries
+- `video.js`: peer-to-peer only when both people are in open space; rooms hand over to `meeting.js`; leaving a room keeps the camera running
+- `style.css`: video grid wraps into rows and shrinks tiles as more people join
+- Tested: 4-person scenario (rooms, walls, security, busy, switching between P2P and SFU) and a 10-person meeting; see Known limitations for the 20-person result
+
+### Fix: getting stuck at doors
+- `game.js`: corner sliding (`slideTowardGap`), which nudges you into a doorway when you're up to ~20 px off-centre, in all four directions; hitbox size is now one shared constant
+
+### Step 4: private meeting rooms
+- `map.js`: new Huddle Room in the lounge (`h`); `PRIVATE_ROOMS` list; helpers `tileCharAt` and `privateRoomAt`; room sign positions
+- `video.js`: call rules now depend on rooms: same private room → call at any distance and full volume; inside vs outside → no call; open space → distance as before
+- `game.js`: huddle-room floor tile, room name signs on the floor, top-bar label shows the room and headcount (with a warning above 7 people)
 
 ### Private messages
 - `server.js`: new `dm` event delivered only to the recipient and sender; shared `cleanMessage` function for group and private chat; clear error if the person has left
