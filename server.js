@@ -17,8 +17,20 @@ app.use("/lib/phaser", express.static(path.join(__dirname, "node_modules/phaser/
 const players = {};
 
 const TILE = 32;
-const SPAWN = { x: 9 * TILE + TILE / 2, y: 9 * TILE + TILE / 2 }; // middle of the open office
+// New players appear at a random spot in the open-office corridor (rows 8–9),
+// so people don't all land on the same tile and start a video call instantly.
+function randomSpawn() {
+  const col = 2 + Math.floor(Math.random() * 26);
+  const row = 8 + Math.floor(Math.random() * 2);
+  return { x: col * TILE + TILE / 2, y: row * TILE + TILE / 2 };
+}
 const COLORS = [0xe63946, 0x2a9d8f, 0xf4a261, 0x457b9d, 0x9b5de5, 0x06d6a0, 0xef476f, 0x118ab2];
+
+// Give each new player the first colour nobody is using (random if all 8 are taken)
+function pickColor() {
+  const used = Object.values(players).map((p) => p.color);
+  return COLORS.find((c) => !used.includes(c)) ?? COLORS[Math.floor(Math.random() * COLORS.length)];
+}
 
 // Chat settings
 const STATUSES = ["available", "busy", "away"];
@@ -27,16 +39,31 @@ const MAX_HISTORY = 50;          // remember the last 50 messages for people who
 const MIN_CHAT_GAP_MS = 500;     // anti-spam: at most 2 messages per second per person
 const chatHistory = [];
 
+// Checks a chat message (group or private). Returns the cleaned text, or null if it
+// should be dropped. Shared so both kinds of chat follow exactly the same rules.
+function cleanMessage(socket, p, text) {
+  const clean = String(text || "").trim().slice(0, MAX_MESSAGE_LENGTH);
+  if (!clean) return null;                                 // ignore empty messages
+  const now = Date.now();
+  if (now - p.lastChatAt < MIN_CHAT_GAP_MS) {              // too fast: drop it, but tell the sender
+    socket.emit("chatError", "You're sending messages too fast — wait a moment.");
+    return null;
+  }
+  p.lastChatAt = now;
+  return clean;
+}
+
 io.on("connection", (socket) => {
   // 1. A player joins with a name
   socket.on("join", (name) => {
     const cleanName = String(name || "").trim().slice(0, 20) || "Guest";
+    const spawn = randomSpawn();
     players[socket.id] = {
       id: socket.id,
       name: cleanName,
-      x: SPAWN.x,
-      y: SPAWN.y,
-      color: COLORS[Object.keys(players).length % COLORS.length],
+      x: spawn.x,
+      y: spawn.y,
+      color: pickColor(),
       status: "available",
       lastChatAt: 0,
     };
@@ -62,20 +89,37 @@ io.on("connection", (socket) => {
     const p = players[socket.id];
     if (!p) return;
 
-    const clean = String(text || "").trim().slice(0, MAX_MESSAGE_LENGTH);
-    if (!clean) return;                                    // ignore empty messages
-    const now = Date.now();
-    if (now - p.lastChatAt < MIN_CHAT_GAP_MS) {            // too fast: drop it, but tell the sender
-      socket.emit("chatError", "You're sending messages too fast — wait a moment.");
-      return;
-    }
-    p.lastChatAt = now;
+    const clean = cleanMessage(socket, p, text);
+    if (!clean) return;
 
-    const message = { id: p.id, name: p.name, color: p.color, text: clean, time: now };
+    const message = { id: p.id, name: p.name, color: p.color, text: clean, time: Date.now() };
     chatHistory.push(message);
     if (chatHistory.length > MAX_HISTORY) chatHistory.shift(); // drop the oldest
 
     io.emit("chat", message); // io.emit = everyone, including the sender
+  });
+
+  // 3b. A private message to one person. Only the two of them receive it,
+  //     and it is NOT stored in history (it's private).
+  socket.on("dm", (msg) => {
+    const p = players[socket.id];
+    if (!p || !msg || typeof msg !== "object") return;
+    const target = players[msg.to];
+    if (!target || target.id === p.id) {
+      socket.emit("chatError", "That person isn't in the office any more.");
+      return;
+    }
+
+    const clean = cleanMessage(socket, p, msg.text);
+    if (!clean) return;
+
+    const dm = {
+      from: p.id, fromName: p.name, color: p.color,
+      to: target.id, toName: target.name,
+      text: clean, time: Date.now(),
+    };
+    io.to(target.id).emit("dm", dm); // to them
+    socket.emit("dm", dm);           // and back to the sender, so it shows in their chat too
   });
 
   // 4. A player changed their status (available / busy / away)
@@ -86,7 +130,17 @@ io.on("connection", (socket) => {
     io.emit("playerStatus", { id: p.id, status });
   });
 
-  // 5. A player left (closed tab, lost wifi, etc.)
+  // 5. WebRTC signaling: pass video-call setup messages from one player to another.
+  //    The server doesn't read or understand them; it's just the postman.
+  //    (The video itself never goes through the server; it flows browser-to-browser.)
+  socket.on("signal", (msg) => {
+    if (!msg || typeof msg !== "object") return;               // junk would crash the server
+    const { to, data } = msg;
+    if (!players[socket.id] || !players[to] || !data) return;  // both must be in the office
+    io.to(to).emit("signal", { from: socket.id, data });      // io.to(id) = just that one player
+  });
+
+  // 6. A player left (closed tab, lost wifi, etc.)
   socket.on("disconnect", () => {
     const p = players[socket.id];
     if (!p) return;

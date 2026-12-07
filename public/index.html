@@ -14,7 +14,7 @@
       <h1>Virtual Office</h1>
       <input id="name-input" type="text" placeholder="Your name" maxlength="20" autofocus required />
       <button type="submit">Join office</button>
-      <p class="hint">Move with arrow keys or WASD</p>
+      <p class="hint">Move with arrow keys or WASD.<br />Walk up to someone to video chat.<br />Click someone to message them privately.</p>
     </form>
   </div>
 
@@ -27,15 +27,24 @@
       <option value="busy">🔴 Busy</option>
       <option value="away">🟡 Away</option>
     </select>
+    <button id="mic-btn" class="hud-btn">🎤 Mic</button>
+    <button id="cam-btn" class="hud-btn">📷 Cam</button>
   </div>
 
-  <!-- Chat panel (bottom-left) -->
+  <!-- Video tiles of people near you (top-centre) -->
+  <div id="video-strip"></div>
+
+  <!-- Chat panel (bottom-left): a tab for everyone + one per private chat -->
   <div id="chat" class="hidden">
-    <div id="chat-messages"></div>
+    <div id="chat-tabs"></div>
+    <div id="chat-logs"></div>
     <form id="chat-form">
       <input id="chat-input" type="text" placeholder="Press Enter to chat" maxlength="300" autocomplete="off" />
     </form>
   </div>
+
+  <!-- Pops up when you click someone's avatar -->
+  <div id="player-menu" class="hidden"></div>
 
   <div id="game"></div>
 
@@ -43,6 +52,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="map.js"></script>
   <script src="ui.js"></script>
+  <script src="video.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ const TILE = 32;
 const SPEED = 160;          // pixels per second
 const SEND_INTERVAL = 50;   // send our position at most every 50ms (20 times a second)
 const BUBBLE_TIME = 4000;   // chat bubbles disappear after 4 seconds
+const PROXIMITY_CHECK_INTERVAL = 200; // check who's nearby 5 times a second (every frame is overkill)
 
 let playerName = "";
 
@@ -11,7 +12,7 @@ class OfficeScene extends Phaser.Scene {
     super("office");
     this.selfId = null;
     // Everyone, including us, keyed by socket id:
-    // { id, name, sprite, label, dot, bubble, bubbleTimer, collider, targetX, targetY }
+    // { id, name, status, sprite, label, dot, bubble, bubbleTimer, collider, targetX, targetY }
     this.players = {};
     this.lastSent = { x: 0, y: 0, time: 0 };
   }
@@ -50,16 +51,30 @@ class OfficeScene extends Phaser.Scene {
   connect() {
     this.socket = io();
     this.ui = initUI(this.socket, this);
+    this.video = initVideo(this.socket, this);
+
+    // Ask for camera/mic first, so our first video call already includes them
+    const mediaReady = this.video.startMedia();
+
+    // Start/stop video calls based on distance. This uses a normal timer, not
+    // Phaser's update(): browsers pause games in background tabs, but people still
+    // need to get connected when someone walks up to them while the tab is hidden.
+    setInterval(() => this.video.updateProximity(), PROXIMITY_CHECK_INTERVAL);
 
     // "connect" fires on first connection AND after any reconnect, so (re)join here
-    this.socket.on("connect", () => this.socket.emit("join", playerName));
+    this.socket.on("connect", async () => {
+      await mediaReady;
+      this.socket.emit("join", playerName);
+    });
 
     // Server sends the full list of players + recent chat when we join
     this.socket.on("init", ({ selfId, players, chatHistory }) => {
       // If this is a reconnect, remember where we were standing
       const oldPos = this.me ? { x: this.me.sprite.x, y: this.me.sprite.y } : null;
 
-      // Start fresh: remove everyone, then add everyone from the server's list
+      // Start fresh: hang up all calls (ids change after a reconnect), remove everyone,
+      // then add everyone from the server's list
+      this.video.closeAll();
       Object.keys(this.players).forEach((id) => this.removePlayer(id));
       this.selfId = selfId;
       for (const p of Object.values(players)) this.addPlayer(p, p.id === selfId);
@@ -91,6 +106,8 @@ class OfficeScene extends Phaser.Scene {
       const player = this.players[id];
       if (!player) return;
       this.ui.addSystemMessage(`${player.name} left`);
+      this.ui.playerLeft(id, player.name);
+      this.video.closePeer(id, false);
       this.removePlayer(id);
       this.updateOnlineCount();
     });
@@ -100,11 +117,17 @@ class OfficeScene extends Phaser.Scene {
       this.showBubble(msg.id, msg.text);
     });
 
-    this.socket.on("chatError", (text) => this.ui.addSystemMessage(text));
+    // Private message (one we received, or our own sent one echoed back).
+    // No speech bubble here: bubbles are visible to everyone, private messages aren't.
+    this.socket.on("dm", (dm) => this.ui.addDirectMessage(dm));
+
+    this.socket.on("chatError", (text) => this.ui.addNotice(text));
 
     this.socket.on("playerStatus", ({ id, status }) => {
       const player = this.players[id];
-      if (player) player.dot.setFillStyle(STATUS_COLORS[status]);
+      if (!player) return;
+      player.status = status; // video.js reads this: nobody calls busy people
+      player.dot.setFillStyle(STATUS_COLORS[status]);
     });
   }
 
@@ -131,7 +154,16 @@ class OfficeScene extends Phaser.Scene {
     const dot = this.add.circle(0, 0, 4, STATUS_COLORS[p.status] ?? STATUS_COLORS.available).setDepth(11);
     dot.setStrokeStyle(1, 0x000000, 0.6);
 
-    const player = { id: p.id, name: p.name, sprite, label, dot, bubble: null, targetX: p.x, targetY: p.y };
+    const player = {
+      id: p.id, name: p.name, status: p.status ?? "available",
+      sprite, label, dot, bubble: null, targetX: p.x, targetY: p.y,
+    };
+
+    // Click someone else's avatar → menu with "Message"
+    if (!isMe) {
+      sprite.setInteractive({ useHandCursor: true });
+      sprite.on("pointerdown", (pointer) => this.ui.openPlayerMenu(this.players[p.id], pointer.event));
+    }
 
     if (isMe) {
       sprite.body.setCircle(11, 3, 3);                                // round hitbox

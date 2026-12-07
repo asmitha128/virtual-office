@@ -74,8 +74,42 @@ body {
   z-index: 5;
 }
 
-#chat-messages {
-  max-height: 220px;
+/* Tabs: "Everyone" + private chats */
+#chat-tabs {
+  display: flex; gap: 4px;
+  padding: 6px 6px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.chat-tab {
+  display: flex; align-items: center; gap: 5px;
+  background: transparent;
+  color: #9a9db0;
+  border: none;
+  border-radius: 8px 8px 0 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chat-tab:hover { color: #fff; }
+.chat-tab.active { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+.badge {
+  background: #6c63ff;
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tab-close { opacity: 0.5; font-size: 14px; line-height: 1; }
+.tab-close:hover { opacity: 1; }
+
+.chat-log {
+  height: 180px;
   overflow-y: auto;
   padding: 10px 12px;
   display: flex; flex-direction: column; gap: 4px;
@@ -84,9 +118,9 @@ body {
   word-wrap: break-word;
 }
 
-#chat-messages:empty { display: none; }
-
 .msg-name { font-weight: 600; }
+.msg-name.clickable { cursor: pointer; }
+.msg-name.clickable:hover { text-decoration: underline; }
 .msg-system { color: #9a9db0; font-style: italic; }
 
 #chat-input {
@@ -101,3 +135,85 @@ body {
 }
 
 #chat-input:focus { background: rgba(255, 255, 255, 0.06); }
+
+/* ---------- Mic / camera buttons (in the HUD) ---------- */
+.hud-btn {
+  background: rgba(20, 22, 32, 0.85);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.hud-btn:hover:not(:disabled) { background: rgba(60, 64, 90, 0.95); }
+.hud-btn.off { background: #c0392b; }
+.hud-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------- Video tiles ---------- */
+#video-strip {
+  position: fixed; top: 56px; left: 50%;
+  transform: translateX(-50%);
+  display: flex; gap: 8px;
+  z-index: 5;
+  pointer-events: none; /* don't block clicks on the game */
+}
+
+.video-tile {
+  position: relative;
+  width: 160px; height: 120px;
+  background: #2b2e3f;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.video-tile video { width: 100%; height: 100%; object-fit: cover; }
+.video-tile video.mirror { transform: scaleX(-1); } /* your own preview acts like a mirror */
+.video-tile[data-state="connecting"], .video-tile[data-state="new"] { opacity: 0.6; }
+
+.video-name {
+  position: absolute; left: 6px; bottom: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+/* Someone with no camera: show an icon instead of an empty black box */
+.video-tile:not(.has-video)::before {
+  content: "🎧";
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 32px;
+}
+.video-tile:not(.has-video) video { opacity: 0; }
+
+/* ---------- Menu when you click someone's avatar ---------- */
+#player-menu {
+  position: fixed;
+  min-width: 170px;
+  background: #2b2e3f;
+  color: #fff;
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  z-index: 20;
+  display: flex; flex-direction: column; gap: 6px;
+}
+
+.menu-title { font-weight: 700; font-size: 14px; }
+.menu-status { font-size: 12px; color: #9a9db0; }
+
+#player-menu button {
+  background: #6c63ff;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+#player-menu button:hover { background: #5a52e0; }

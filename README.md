@@ -1,16 +1,20 @@
 # Virtual Office
 
-A small browser-based virtual office for teams of 20–30 people. Everyone gets an avatar on a 2D office map, walks around in real time, chats, and shows a status. Proximity video and audio, where you hear and see people only when you're near them, is coming next.
+A small browser-based virtual office for teams of 20–30 people. Everyone gets an avatar on a 2D office map and walks around in real time. **Walk up to someone and a video call starts automatically; walk away and it ends**, just like stopping by a colleague's desk.
 
-> **Status:** Step 2 of 8 done. Multiplayer movement, chat and status work. See the [Roadmap](#roadmap).
+> **Status:** Step 3 of 8 done. Movement, group and private chat, status and proximity video/audio work. See the [Roadmap](#roadmap).
 
 ## Features
 
 - Walk around a shared office with arrow keys or WASD; walls and desks block you
+- **Proximity video & audio:** within ~4 tiles of someone, you see and hear them; the closer you are, the louder they are; move ~5 tiles away and the call ends
+- Mic and camera on/off buttons; people without a camera can still see and hear others
+- Busy people get no calls
 - See everyone else move live, with name labels
 - Text chat: press **Enter** to type, **Escape** to cancel. Messages also pop up as a speech bubble over the sender's head
 - Status: Available 🟢 / Busy 🔴 / Away 🟡, shown as a dot next to each name
-- Late joiners see the last 50 chat messages and everyone's current status
+- **Private messages:** click someone's avatar (or their name in chat) → **💬 Message**. Each private chat gets its own tab with an unread count
+- Late joiners see the last 50 group-chat messages and everyone's current status
 - The top bar shows which room you're in and how many people are online
 
 ---
@@ -23,7 +27,7 @@ A small browser-based virtual office for teams of 20–30 people. Everyone gets 
 | Real-time communication | **Socket.io** (WebSockets) | Keeps an open connection to every player so position updates arrive instantly |
 | Game / rendering | **Phaser 3** | 2D game framework: tilemaps, sprites, physics, collisions, camera |
 | Map | Text-based map (`public/map.js`); a **Tiled** map will replace it later | Easy to read and edit |
-| Audio / video (planned) | **WebRTC** (built into browsers) | Direct peer-to-peer calls between nearby players |
+| Audio / video | **WebRTC** (built into browsers) | Direct peer-to-peer calls between nearby players; video never passes through our server |
 
 Everything is JavaScript, on both the server and the browser.
 
@@ -34,10 +38,10 @@ Everything is JavaScript, on both the server and the browser.
 ```mermaid
 flowchart LR
     subgraph Browser_A["Browser (Player A)"]
-        PA[Phaser game + chat UI<br/>game.js, ui.js, map.js]
+        PA[Phaser game + chat UI + video<br/>game.js, ui.js, video.js, map.js]
     end
     subgraph Browser_B["Browser (Player B)"]
-        PB[Phaser game + chat UI<br/>game.js, ui.js, map.js]
+        PB[Phaser game + chat UI + video<br/>game.js, ui.js, video.js, map.js]
     end
     subgraph Server["Node.js server (server.js)"]
         EX[Express<br/>serves HTML/JS files]
@@ -46,8 +50,9 @@ flowchart LR
 
     PA -- "HTTP: load page" --> EX
     PB -- "HTTP: load page" --> EX
-    PA <-- "WebSocket: join / move / chat / status" --> IO
-    PB <-- "WebSocket: join / move / chat / status" --> IO
+    PA <-- "WebSocket: join / move / chat / status / signal" --> IO
+    PB <-- "WebSocket: join / move / chat / status / signal" --> IO
+    PA <-. "WebRTC: video + audio (peer-to-peer)" .-> PB
 ```
 
 ### How it works
@@ -56,9 +61,11 @@ flowchart LR
 2. **Joining:** the player types a name. The browser opens a **WebSocket** connection with Socket.io and sends a `join` event. The server adds the player to its `players` list, sends the new player everyone's positions (`init`), and tells everyone else that someone arrived (`playerJoined`).
 3. **Moving:** Phaser reads the keyboard and moves the avatar. Walls and desks block movement. Up to 20 times a second, the browser sends a `move` event with its new position, and the server passes it on to all other players (`playerMoved`).
 4. **Chatting:** pressing Enter focuses the chat box (and pauses movement, so typing "w" doesn't walk you upward). Sending emits a `chat` event. The server cleans the text, stores it in a short history, and sends it to **everyone**, including the sender, so all screens show the same messages in the same order.
-5. **Status:** picking Busy/Away emits `setStatus`. The server checks it's a known value, saves it, and broadcasts `playerStatus` so every screen recolours that person's dot.
-6. **Showing other players smoothly:** updates arrive about every 50 ms, but the screen redraws about 60 times a second. Instead of jumping other avatars to each new position, the game **interpolates**: it glides them a little closer to their target position every frame.
-7. **Leaving:** when a tab closes, Socket.io fires `disconnect`. The server removes the player and broadcasts `playerLeft`.
+5. **Private messages:** clicking an avatar opens a small menu; **Message** opens a tab for that person. Sending emits `dm` with the recipient's id. The server delivers it **only** to that person and back to the sender, and doesn't store it. The receiver's browser opens a tab automatically and shows an unread badge.
+6. **Status:** picking Busy/Away emits `setStatus`. The server checks it's a known value, saves it, and broadcasts `playerStatus` so every screen recolours that person's dot.
+7. **Proximity video:** see [How proximity video works](#how-proximity-video-works) below.
+8. **Showing other players smoothly:** updates arrive about every 50 ms, but the screen redraws about 60 times a second. Instead of jumping other avatars to each new position, the game **interpolates**: it glides them a little closer to their target position every frame.
+9. **Leaving:** when a tab closes, Socket.io fires `disconnect`. The server removes the player and broadcasts `playerLeft`.
 
 ### Server is the source of truth
 
@@ -66,6 +73,36 @@ The server holds the single official list of who is online and where they are. B
 - **Late joiners**, who get the full current state the moment they connect
 - **Reconnects**, where a player who drops and reconnects is re-synced automatically
 - **Validation**, since the server ignores malformed messages (and will later reject impossible moves)
+
+### How proximity video works
+
+**WebRTC** lets two browsers send video and audio **directly to each other**. Our server never touches the video, which keeps it cheap to run. But before two browsers can talk directly, they need to swap a few setup messages, and they can only do that through the server. This exchange is called **signaling**.
+
+```mermaid
+sequenceDiagram
+    participant A as Asha's browser
+    participant S as Server
+    participant R as Ravi's browser
+    Note over A,R: Asha and Ravi walk within ~4 tiles of each other
+    A->>S: signal: offer ("here's what video/audio I can send")
+    S->>R: signal: offer (from Asha)
+    R->>S: signal: answer ("OK, here's mine")
+    S->>A: signal: answer (from Ravi)
+    A-)R: signal: candidates (possible network routes, via server)
+    R-)A: signal: candidates (via server)
+    A<<->>R: Video + audio flow directly, peer-to-peer
+    Note over A,R: Ravi walks ~5 tiles away
+    R->>S: signal: hangup
+    S->>A: signal: hangup
+```
+
+- **Proximity check:** every 200 ms each browser measures the distance to every other player. Closer than **120 px** (~4 tiles) → call. Further than **170 px** (~5 tiles) → hang up. The gap between the two numbers (*hysteresis*) stops calls flickering on and off when someone stands right at the edge.
+- **Who calls whom:** if both browsers started a call at the same moment, the two calls would collide. Rule: the player whose id sorts first makes the call; the other answers. Both browsers apply the same rule, so they always agree.
+- **Volume by distance:** full volume within 60 px, fading to 20% at the edge, so a conversation across the room sounds further away.
+- **Busy:** nobody starts or accepts a call with a busy person. Switching to busy ends your current calls.
+- **Limit:** at most 6 calls per person. In peer-to-peer, each browser uploads its video once *per call*, so large groups need a media server (see [Known limitations](#known-limitations)).
+- **No camera?** The browser asks to receive only, so you can still see and hear others.
+- **Background tabs:** browsers pause games in hidden tabs, so the proximity check runs on a normal timer instead of the game loop. You still get connected when someone walks up to you while the office tab is in the background.
 
 ### Socket.io events
 
@@ -78,9 +115,13 @@ The server holds the single official list of who is online and where they are. B
 | `playerMoved` | server → others | `{ id, x, y }` | Someone else moved |
 | `chat` | client → server | `text` | Send a chat message |
 | `chat` | server → all | `{ id, name, color, text, time }` | A chat message (to everyone, sender included) |
-| `chatError` | server → sender | `text` | Your message was rejected (e.g. sending too fast) |
+| `dm` | client → server | `{ to, text }` | Private message to one player |
+| `dm` | server → recipient + sender | `{ from, fromName, to, toName, color, text, time }` | A private message (only these two receive it) |
+| `chatError` | server → sender | `text` | Your message was rejected (sending too fast, or the person left) |
 | `setStatus` | client → server | `"available"`, `"busy"` or `"away"` | Change my status |
 | `playerStatus` | server → all | `{ id, status }` | Someone's status changed |
+| `signal` | client → server | `{ to, data }` | WebRTC setup message for one player (`data.type`: `offer`, `answer`, `candidate` or `hangup`) |
+| `signal` | server → one client | `{ from, data }` | The same message, delivered to that player only |
 | `playerLeft` | server → all | `id` | Someone disconnected |
 
 ---
@@ -95,7 +136,8 @@ ashproj/
     ├── index.html     # Page: join screen, HUD, loads the scripts
     ├── style.css      # Styling for join screen and HUD
     ├── map.js         # Office layout as text (# wall, D desk, m meeting room…)
-    ├── ui.js          # Chat panel + status picker (plain HTML, outside the game)
+    ├── ui.js          # Chat panel (group + private tabs), status picker, avatar menu
+    ├── video.js       # Proximity video/audio: camera, WebRTC calls, video tiles
     └── game.js        # Phaser game: map, movement, networking, avatars, bubbles
 ```
 
@@ -108,9 +150,13 @@ Requirements: [Node.js](https://nodejs.org) 18 or newer.
 ```bash
 npm install     # download dependencies (express, socket.io, phaser)
 npm start       # start the server
+# or, while developing:
+npm run dev     # same, but restarts automatically whenever you save a file
 ```
 
-Open **http://localhost:3000** in two or more browser tabs, join with different names, and walk around with arrow keys or WASD.
+Open **http://localhost:3000** in two or more browser tabs, join with different names, and walk around with arrow keys or WASD. Allow camera and microphone access when asked, then walk two avatars next to each other to start a video call.
+
+> Tip: with two tabs on one laptop you'll hear echo. Mute one tab's mic, or test with a friend on another laptop on the same Wi-Fi (open `http://<your-laptop-ip>:3000`; browsers only allow the camera on `localhost` or HTTPS, so on another laptop the camera works only after deployment).
 
 ---
 
@@ -122,10 +168,15 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 - **Graphics drawn in code:** tiles and avatars are generated at startup, so step 1 needs no image files. A real pixel-art tileset will replace them.
 - **Chat safety (XSS):** messages are inserted with `textContent`, never `innerHTML`, so a message like `<img src=x onerror=...>` shows up as text instead of running as code in everyone's browser.
 - **Server-side validation:** the server trims messages, caps them at 300 characters, and only accepts the three known statuses. It never trusts the browser.
+- **Private means private:** private messages go only to the two people involved, are never stored on the server, and never appear as a speech bubble (bubbles are visible to everyone nearby).
+- **One set of rules for all chat:** group and private messages pass through the same server function (`cleanMessage`) for trimming, the length cap and rate limiting, so the two can't drift apart.
 - **Rate limiting:** at most one message every 500 ms per person. Rejected messages trigger a "slow down" notice instead of disappearing silently.
 - **Bounded chat history:** only the last 50 messages are kept in memory, so memory use can't grow forever.
 - **Keyboard sharing:** Phaser normally captures keys like W/A/S/D and space. That's turned off, and movement pauses while the chat box or status picker has focus.
 - **Reconnects:** after a dropped connection, the client re-joins, keeps its position, reloads chat history without duplicates, and re-sends its status.
+- **Spread-out spawn points:** new players appear at a random spot in the corridor, not all on one tile, so joining doesn't instantly put everyone in one big call.
+- **Crash-proof signal relay:** the server checks every `signal` message's shape before using it, because a single bad message could otherwise crash the server for everyone.
+- **Ordered WebRTC steps:** messages for one call are processed strictly one after another (a promise queue), so a network-route message can never be applied before the offer it belongs to.
 - **Zones read from the map:** the HUD shows "Meeting Room" or "Lounge" based on the tile under you. The same logic will decide who can hear whom.
 
 ---
@@ -134,7 +185,8 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 
 - [x] **Step 1:** Node server, office map, multiplayer movement with collisions
 - [x] **Step 2:** Text chat + player status (available / busy / away)
-- [ ] **Step 3:** Proximity video/audio with WebRTC (connect when near, hang up when far)
+- [x] **Step 3:** Proximity video/audio with WebRTC (connect when near, hang up when far)
+- [x] **Extra:** Private messages (click an avatar → Message)
 - [ ] **Step 4:** Meeting-room zones: everyone in the room hears each other
 - [ ] **Step 5:** Screen sharing
 - [ ] **Step 6:** Real pixel-art map made in Tiled + walking animations
@@ -143,7 +195,28 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 
 ---
 
+## Known limitations
+
+- **No TURN server yet.** Calls use a free public STUN server to find each browser's address. That works on home and most mobile networks, but strict office or university firewalls can block direct connections. A TURN server (which relays video when a direct route is impossible) will be added at deployment.
+- **Peer-to-peer doesn't scale to big groups.** Fine for conversations of 2–6 people. Large meetings would need a media server (SFU) such as LiveKit or mediasoup.
+- **Private messages aren't saved.** Refreshing the page or reconnecting clears your private chats (group chat keeps its last 50 messages).
+- **Camera needs HTTPS** on anything other than `localhost`, which deployment will provide.
+
 ## Changelog
+
+### Private messages
+- `server.js`: new `dm` event delivered only to the recipient and sender; shared `cleanMessage` function for group and private chat; clear error if the person has left
+- `ui.js`: rewritten around conversations. "Everyone" tab plus one tab per private chat, unread badges, close (×) buttons; menu when clicking an avatar; click a name in chat to message that person
+- `game.js`: other players' avatars are clickable (hand cursor); handles incoming `dm`; tells open private chats when someone leaves
+- `index.html` / `style.css`: chat tabs, avatar menu
+
+### Step 3: proximity video and audio
+- `video.js` (new): camera/mic access with fallbacks (camera+mic → mic only → receive only), WebRTC calls started and ended by distance, volume by distance, mic/camera toggles, video tiles, max 6 calls, busy players excluded
+- `server.js`: `signal` relay that forwards WebRTC setup messages to one player, with input checks; random spawn points
+- `game.js`: tracks each player's status for video, asks for camera before joining, runs the proximity check on a timer that keeps working in background tabs, ends calls when players leave or reconnect
+- `index.html` / `style.css`: video strip, mic/camera buttons, "no camera" placeholder
+- Fix: player colours could repeat after someone left; each new player now gets the first unused colour
+- `npm run dev`: restarts the server automatically when a file changes
 
 ### Step 2: chat and status
 - `server.js`: new `chat` and `setStatus` events; message cleaning (trim, 300-char cap), anti-spam (500 ms gap) with a `chatError` notice, last-50 chat history sent on join, status validation
