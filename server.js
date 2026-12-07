@@ -20,6 +20,13 @@ const TILE = 32;
 const SPAWN = { x: 9 * TILE + TILE / 2, y: 9 * TILE + TILE / 2 }; // middle of the open office
 const COLORS = [0xe63946, 0x2a9d8f, 0xf4a261, 0x457b9d, 0x9b5de5, 0x06d6a0, 0xef476f, 0x118ab2];
 
+// Chat settings
+const STATUSES = ["available", "busy", "away"];
+const MAX_MESSAGE_LENGTH = 300;
+const MAX_HISTORY = 50;          // remember the last 50 messages for people who join later
+const MIN_CHAT_GAP_MS = 500;     // anti-spam: at most 2 messages per second per person
+const chatHistory = [];
+
 io.on("connection", (socket) => {
   // 1. A player joins with a name
   socket.on("join", (name) => {
@@ -30,10 +37,12 @@ io.on("connection", (socket) => {
       x: SPAWN.x,
       y: SPAWN.y,
       color: COLORS[Object.keys(players).length % COLORS.length],
+      status: "available",
+      lastChatAt: 0,
     };
 
-    // Tell the new player about everyone (including themselves)...
-    socket.emit("init", { selfId: socket.id, players });
+    // Tell the new player about everyone (including themselves) and recent chat...
+    socket.emit("init", { selfId: socket.id, players, chatHistory });
     // ...and tell everyone else that someone new arrived.
     socket.broadcast.emit("playerJoined", players[socket.id]);
     console.log(`+ ${cleanName} joined (${Object.keys(players).length} online)`);
@@ -48,7 +57,36 @@ io.on("connection", (socket) => {
     socket.broadcast.emit("playerMoved", { id: socket.id, x: p.x, y: p.y });
   });
 
-  // 3. A player left (closed tab, lost wifi, etc.)
+  // 3. A player sent a chat message — clean it up and send it to everyone
+  socket.on("chat", (text) => {
+    const p = players[socket.id];
+    if (!p) return;
+
+    const clean = String(text || "").trim().slice(0, MAX_MESSAGE_LENGTH);
+    if (!clean) return;                                    // ignore empty messages
+    const now = Date.now();
+    if (now - p.lastChatAt < MIN_CHAT_GAP_MS) {            // too fast: drop it, but tell the sender
+      socket.emit("chatError", "You're sending messages too fast — wait a moment.");
+      return;
+    }
+    p.lastChatAt = now;
+
+    const message = { id: p.id, name: p.name, color: p.color, text: clean, time: now };
+    chatHistory.push(message);
+    if (chatHistory.length > MAX_HISTORY) chatHistory.shift(); // drop the oldest
+
+    io.emit("chat", message); // io.emit = everyone, including the sender
+  });
+
+  // 4. A player changed their status (available / busy / away)
+  socket.on("setStatus", (status) => {
+    const p = players[socket.id];
+    if (!p || !STATUSES.includes(status)) return;          // only allow known statuses
+    p.status = status;
+    io.emit("playerStatus", { id: p.id, status });
+  });
+
+  // 5. A player left (closed tab, lost wifi, etc.)
   socket.on("disconnect", () => {
     const p = players[socket.id];
     if (!p) return;

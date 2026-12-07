@@ -2,16 +2,23 @@
 const TILE = 32;
 const SPEED = 160;          // pixels per second
 const SEND_INTERVAL = 50;   // send our position at most every 50ms (20 times a second)
+const BUBBLE_TIME = 4000;   // chat bubbles disappear after 4 seconds
 
 let playerName = "";
 
 class OfficeScene extends Phaser.Scene {
   constructor() {
     super("office");
-    this.me = null;          // our own avatar (a physics sprite)
-    this.myLabel = null;
-    this.others = {};        // id -> { sprite, label, targetX, targetY }
+    this.selfId = null;
+    // Everyone, including us, keyed by socket id:
+    // { id, name, sprite, label, dot, bubble, bubbleTimer, collider, targetX, targetY }
+    this.players = {};
     this.lastSent = { x: 0, y: 0, time: 0 };
+  }
+
+  // Shortcut: our own entry in this.players
+  get me() {
+    return this.players[this.selfId];
   }
 
   // ---------- 1. Build the world ----------
@@ -32,6 +39,9 @@ class OfficeScene extends Phaser.Scene {
     // Keyboard: arrow keys + WASD
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd = this.input.keyboard.addKeys("W,A,S,D");
+    // By default Phaser "swallows" these keys so the browser never sees them.
+    // Turn that off, otherwise you couldn't type W, A, S, D or space in the chat box.
+    this.input.keyboard.disableGlobalCapture();
 
     this.connect();
   }
@@ -39,73 +49,75 @@ class OfficeScene extends Phaser.Scene {
   // ---------- 2. Talk to the server ----------
   connect() {
     this.socket = io();
+    this.ui = initUI(this.socket, this);
 
     // "connect" fires on first connection AND after any reconnect, so (re)join here
     this.socket.on("connect", () => this.socket.emit("join", playerName));
 
-    // Server sends the full list of players when we join
-    this.socket.on("init", ({ selfId, players }) => {
+    // Server sends the full list of players + recent chat when we join
+    this.socket.on("init", ({ selfId, players, chatHistory }) => {
+      // If this is a reconnect, remember where we were standing
+      const oldPos = this.me ? { x: this.me.sprite.x, y: this.me.sprite.y } : null;
+
+      // Start fresh: remove everyone, then add everyone from the server's list
+      Object.keys(this.players).forEach((id) => this.removePlayer(id));
       this.selfId = selfId;
+      for (const p of Object.values(players)) this.addPlayer(p, p.id === selfId);
 
-      // Clear any stale players (matters after a reconnect)
-      Object.keys(this.others).forEach((id) => this.removeOther(id));
-
-      for (const p of Object.values(players)) {
-        if (p.id === selfId) this.spawnMe(p);
-        else this.addOther(p);
+      if (oldPos) {
+        this.me.sprite.setPosition(oldPos.x, oldPos.y);
+        this.socket.emit("move", { x: Math.round(oldPos.x), y: Math.round(oldPos.y) });
       }
+
+      this.ui.loadHistory(chatHistory);
+      this.ui.resendStatus();
       this.updateOnlineCount();
     });
 
     this.socket.on("playerJoined", (p) => {
-      this.addOther(p);
+      this.addPlayer(p, false);
+      this.ui.addSystemMessage(`${p.name} joined`);
       this.updateOnlineCount();
     });
 
     this.socket.on("playerMoved", ({ id, x, y }) => {
-      const other = this.others[id];
-      if (!other) return;
-      other.targetX = x; // don't jump there; update() glides toward it
-      other.targetY = y;
+      const player = this.players[id];
+      if (!player) return;
+      player.targetX = x; // don't jump there; update() glides toward it
+      player.targetY = y;
     });
 
     this.socket.on("playerLeft", (id) => {
-      this.removeOther(id);
+      const player = this.players[id];
+      if (!player) return;
+      this.ui.addSystemMessage(`${player.name} left`);
+      this.removePlayer(id);
       this.updateOnlineCount();
+    });
+
+    this.socket.on("chat", (msg) => {
+      this.ui.addMessage(msg);
+      this.showBubble(msg.id, msg.text);
+    });
+
+    this.socket.on("chatError", (text) => this.ui.addSystemMessage(text));
+
+    this.socket.on("playerStatus", ({ id, status }) => {
+      const player = this.players[id];
+      if (player) player.dot.setFillStyle(STATUS_COLORS[status]);
     });
   }
 
-  spawnMe(p) {
-    if (this.me) {
-      // Reconnected: keep our spot and tell the server where we actually are
-      this.socket.emit("move", { x: Math.round(this.me.x), y: Math.round(this.me.y) });
-      return;
-    }
-    this.me = this.physics.add.sprite(p.x, p.y, "avatar").setTint(p.color).setDepth(5);
-    this.me.body.setCircle(11, 3, 3);                   // round hitbox, smaller than the sprite
-    this.physics.add.collider(this.me, this.layer);     // can't walk through walls/desks
-    this.myLabel = this.makeLabel(p.name + " (you)");
-    this.cameras.main.startFollow(this.me, true, 0.15, 0.15);
-  }
+  // ---------- Adding / removing avatars ----------
+  addPlayer(p, isMe) {
+    if (this.players[p.id]) return;
 
-  addOther(p) {
-    if (this.others[p.id]) return;
-    const sprite = this.add.sprite(p.x, p.y, "avatar").setTint(p.color).setDepth(4);
-    const label = this.makeLabel(p.name);
-    this.others[p.id] = { sprite, label, targetX: p.x, targetY: p.y };
-  }
+    // Our own avatar gets physics (so walls stop it); others are just pictures we move
+    const sprite = isMe ? this.physics.add.sprite(p.x, p.y, "avatar") : this.add.sprite(p.x, p.y, "avatar");
+    sprite.setTint(p.color).setDepth(isMe ? 5 : 4);
 
-  removeOther(id) {
-    const other = this.others[id];
-    if (!other) return;
-    other.sprite.destroy();
-    other.label.destroy();
-    delete this.others[id];
-  }
-
-  makeLabel(text) {
-    return this.add
-      .text(0, 0, text, {
+    const label = this.add
+      .text(0, 0, isMe ? `${p.name} (you)` : p.name, {
         fontSize: "11px",
         fontFamily: "system-ui, sans-serif",
         color: "#ffffff",
@@ -114,26 +126,88 @@ class OfficeScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 1)
       .setDepth(10);
+
+    // Small coloured dot next to the name = status
+    const dot = this.add.circle(0, 0, 4, STATUS_COLORS[p.status] ?? STATUS_COLORS.available).setDepth(11);
+    dot.setStrokeStyle(1, 0x000000, 0.6);
+
+    const player = { id: p.id, name: p.name, sprite, label, dot, bubble: null, targetX: p.x, targetY: p.y };
+
+    if (isMe) {
+      sprite.body.setCircle(11, 3, 3);                                // round hitbox
+      player.collider = this.physics.add.collider(sprite, this.layer); // can't walk through walls/desks
+      this.cameras.main.startFollow(sprite, true, 0.15, 0.15);
+    }
+
+    this.players[p.id] = player;
+    this.positionTag(player);
+  }
+
+  removePlayer(id) {
+    const player = this.players[id];
+    if (!player) return;
+    player.bubbleTimer?.remove();
+    player.collider?.destroy();
+    player.bubble?.destroy();
+    player.sprite.destroy();
+    player.label.destroy();
+    player.dot.destroy();
+    delete this.players[id];
+  }
+
+  // Keep the name, dot and chat bubble stuck above the avatar
+  positionTag(player) {
+    const { sprite, label, dot, bubble } = player;
+    label.setPosition(sprite.x + 5, sprite.y - 14);
+    dot.setPosition(label.x - label.width / 2 - 5, label.y - label.height / 2);
+    if (bubble) bubble.setPosition(sprite.x, label.y - label.height - 4);
+  }
+
+  // Speech bubble above someone's head when they chat
+  showBubble(id, text) {
+    const player = this.players[id];
+    if (!player) return;
+
+    player.bubbleTimer?.remove();   // a new message replaces the old bubble
+    player.bubble?.destroy();
+
+    const short = text.length > 40 ? text.slice(0, 40) + "…" : text;
+    player.bubble = this.add
+      .text(0, 0, short, {
+        fontSize: "11px",
+        fontFamily: "system-ui, sans-serif",
+        color: "#1d1f2b",
+        backgroundColor: "#ffffff",
+        padding: { x: 6, y: 4 },
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(12);
+    this.positionTag(player);
+
+    player.bubbleTimer = this.time.delayedCall(BUBBLE_TIME, () => {
+      player.bubble?.destroy();
+      player.bubble = null;
+    });
   }
 
   // ---------- 3. Every frame ----------
   update(time) {
-    if (!this.me) return;
+    const me = this.me;
+    if (!me) return;
 
-    // --- Move ourselves ---
-    const left = this.cursors.left.isDown || this.wasd.A.isDown;
-    const right = this.cursors.right.isDown || this.wasd.D.isDown;
-    const up = this.cursors.up.isDown || this.wasd.W.isDown;
-    const down = this.cursors.down.isDown || this.wasd.S.isDown;
-
-    const velocity = new Phaser.Math.Vector2((right ? 1 : 0) - (left ? 1 : 0), (down ? 1 : 0) - (up ? 1 : 0));
-    velocity.normalize().scale(SPEED); // normalize so diagonal isn't faster
-    this.me.setVelocity(velocity.x, velocity.y);
-    this.myLabel.setPosition(this.me.x, this.me.y - 14);
+    // --- Move ourselves (unless we're typing in the chat box) ---
+    let dx = 0;
+    let dy = 0;
+    if (!this.ui.isTyping()) {
+      dx = (this.cursors.right.isDown || this.wasd.D.isDown ? 1 : 0) - (this.cursors.left.isDown || this.wasd.A.isDown ? 1 : 0);
+      dy = (this.cursors.down.isDown || this.wasd.S.isDown ? 1 : 0) - (this.cursors.up.isDown || this.wasd.W.isDown ? 1 : 0);
+    }
+    const velocity = new Phaser.Math.Vector2(dx, dy).normalize().scale(SPEED); // normalize so diagonal isn't faster
+    me.sprite.setVelocity(velocity.x, velocity.y);
 
     // --- Tell the server, but not every frame (that would be 60 messages/sec) ---
-    const x = Math.round(this.me.x);
-    const y = Math.round(this.me.y);
+    const x = Math.round(me.sprite.x);
+    const y = Math.round(me.sprite.y);
     const moved = x !== this.lastSent.x || y !== this.lastSent.y;
     if (moved && time - this.lastSent.time >= SEND_INTERVAL) {
       this.socket.emit("move", { x, y });
@@ -142,10 +216,12 @@ class OfficeScene extends Phaser.Scene {
 
     // --- Smoothly glide other players toward their latest known position ---
     // We only get updates ~20x/sec, so snapping would look jittery. Interpolation fixes that.
-    for (const other of Object.values(this.others)) {
-      other.sprite.x = Phaser.Math.Linear(other.sprite.x, other.targetX, 0.25);
-      other.sprite.y = Phaser.Math.Linear(other.sprite.y, other.targetY, 0.25);
-      other.label.setPosition(other.sprite.x, other.sprite.y - 14);
+    for (const player of Object.values(this.players)) {
+      if (player !== me) {
+        player.sprite.x = Phaser.Math.Linear(player.sprite.x, player.targetX, 0.25);
+        player.sprite.y = Phaser.Math.Linear(player.sprite.y, player.targetY, 0.25);
+      }
+      this.positionTag(player);
     }
 
     this.updateZoneLabel();
@@ -153,8 +229,8 @@ class OfficeScene extends Phaser.Scene {
 
   // ---------- Helpers ----------
   updateZoneLabel() {
-    const col = Math.floor(this.me.x / TILE);
-    const row = Math.floor(this.me.y / TILE);
+    const col = Math.floor(this.me.sprite.x / TILE);
+    const row = Math.floor(this.me.sprite.y / TILE);
     const ch = OFFICE_MAP[row]?.[col];
     const zone = ZONE_NAMES[ch] || "Open Office";
     if (zone !== this.currentZone) {
@@ -164,7 +240,7 @@ class OfficeScene extends Phaser.Scene {
   }
 
   updateOnlineCount() {
-    const count = Object.keys(this.others).length + 1;
+    const count = Object.keys(this.players).length;
     document.getElementById("online-count").textContent = `${count} online`;
   }
 
@@ -225,7 +301,8 @@ document.getElementById("join-form").addEventListener("submit", (e) => {
   document.getElementById("join-screen").classList.add("hidden");
   document.getElementById("hud").classList.remove("hidden");
 
-  new Phaser.Game({
+  // Saved on window so you can inspect it in the browser console (and tests can too)
+  window.game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
     backgroundColor: "#1d1f2b",
