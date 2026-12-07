@@ -1,0 +1,19 @@
+{
+  "name": "ashproj",
+  "version": "1.0.0",
+  "description": "A small virtual office (2D map + proximity video) for 20-30 people",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.3.0",
+    "phaser": "^4.2.1",
+    "socket.io": "^4.8.4"
+  }
+}

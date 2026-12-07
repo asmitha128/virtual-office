@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Office</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Join screen: shown until the player enters a name -->
+  <div id="join-screen">
+    <form id="join-form">
+      <h1>Virtual Office</h1>
+      <input id="name-input" type="text" placeholder="Your name" maxlength="20" autofocus required />
+      <button type="submit">Join office</button>
+      <p class="hint">Move with arrow keys or WASD</p>
+    </form>
+  </div>
+
+  <!-- Small HUD on top of the game -->
+  <div id="hud" class="hidden">
+    <span id="zone-label">Open Office</span>
+    <span id="online-count">1 online</span>
+  </div>
+
+  <div id="game"></div>
+
+  <script src="/lib/phaser/phaser.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="map.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
