@@ -4,7 +4,10 @@ const http = require("http");
 const path = require("path");
 const { Server } = require("socket.io");
 const { AccessToken } = require("livekit-server-sdk");
-const { privateRoomAt, PRIVATE_ROOMS, ZONE_NAMES } = require("./public/map.js"); // same map the browser uses
+const fs = require("fs");
+// The same map code the browser uses, fed the same Tiled map file
+const { loadOfficeMap, privateRoomAt, randomSpawn, PRIVATE_ROOMS, ZONE_NAMES } = require("./public/map.js");
+loadOfficeMap(JSON.parse(fs.readFileSync(path.join(__dirname, "public/assets/office.tmj"), "utf8")));
 
 const app = express();
 const server = http.createServer(app); // Socket.io needs a raw HTTP server to attach to
@@ -28,14 +31,8 @@ const LIVEKIT_ROOM_PREFIX = process.env.LIVEKIT_ROOM_PREFIX || "office";
 // All connected players, keyed by socket id: { id, name, x, y, color }
 const players = {};
 
-const TILE = 32;
-// New players appear at a random spot in the open-office corridor (rows 8–9),
+// New players appear at a random free spot in the map's Spawn area (randomSpawn, in map.js),
 // so people don't all land on the same tile and start a video call instantly.
-function randomSpawn() {
-  const col = 2 + Math.floor(Math.random() * 26);
-  const row = 8 + Math.floor(Math.random() * 2);
-  return { x: col * TILE + TILE / 2, y: row * TILE + TILE / 2 };
-}
 const COLORS = [0xe63946, 0x2a9d8f, 0xf4a261, 0x457b9d, 0x9b5de5, 0x06d6a0, 0xef476f, 0x118ab2];
 
 // Give each new player the first colour nobody is using (random if all 8 are taken)

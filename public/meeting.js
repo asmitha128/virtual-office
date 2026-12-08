@@ -169,23 +169,35 @@ function initMeeting(socket, scene, media) {
     });
   }
 
-  // Screen sharing in the room call (called by video.js when you start/stop sharing)
-  async function publishScreen(track) {
-    if (!room) return; // not in a room right now; join() shares it if we walk in later
-    try {
-      await room.localParticipant.publishTrack(track, { source: Track.Source.ScreenShare });
-    } catch (err) {
-      console.warn("Could not share screen in the meeting:", err);
-    }
+  // Screen sharing in the room call (called by video.js when you start/stop sharing).
+  // Start and stop wait their turn in a queue: otherwise pressing Stop while the share
+  // is still being published would find nothing to stop, and the share would stay on.
+  let screenQueue = Promise.resolve();
+  function inTurn(job) {
+    screenQueue = screenQueue.then(job, job);
+    return screenQueue;
   }
 
-  async function unpublishScreen(track) {
-    if (!room) return;
-    try {
-      await room.localParticipant.unpublishTrack(track, false);
-    } catch (err) {
-      console.warn("Could not stop screen share in the meeting:", err);
-    }
+  function publishScreen(track) {
+    return inTurn(async () => {
+      if (!room) return; // not in a room right now; join() shares it if we walk in later
+      try {
+        await room.localParticipant.publishTrack(track, { source: Track.Source.ScreenShare });
+      } catch (err) {
+        console.warn("Could not share screen in the meeting:", err);
+      }
+    });
+  }
+
+  function unpublishScreen(track) {
+    return inTurn(async () => {
+      if (!room) return;
+      try {
+        await room.localParticipant.unpublishTrack(track, false);
+      } catch (err) {
+        console.warn("Could not stop screen share in the meeting:", err);
+      }
+    });
   }
 
   return {

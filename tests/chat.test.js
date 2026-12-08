@@ -11,10 +11,10 @@ describe("Chat and status", { timeout: 120000 }, () => {
     asha = await joinOffice(office.url, "Asha");
     ravi = await joinOffice(office.url, "Ravi");
     cara = await joinOffice(office.url, "Cara");
-    // Spread out in the lounge so nobody is in a video call
-    await asha.moveTo(at(3, 14));
-    await ravi.moveTo(at(7, 14));
-    await cara.moveTo(at(17, 17));
+    // Spread out so nobody is in a video call
+    await asha.moveTo(at(8, 28));
+    await ravi.moveTo(at(15, 28));
+    await cara.moveTo(at(27, 28));
   });
 
   after(async () => {

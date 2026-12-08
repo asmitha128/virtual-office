@@ -13,9 +13,9 @@ describe("Screen sharing", { timeout: 180000 }, () => {
     asha = await joinOffice(office.url, "Asha");
     ravi = await joinOffice(office.url, "Ravi");
     cara = await joinOffice(office.url, "Cara");
-    await asha.moveTo(at(3, 14));
-    await ravi.moveTo(at(17, 14));
-    await cara.moveTo(at(10, 18));
+    await asha.moveTo(at(8, 28));
+    await ravi.moveTo(at(18, 28));
+    await cara.moveTo(at(13, 20));
   });
 
   after(async () => {
@@ -38,7 +38,7 @@ describe("Screen sharing", { timeout: 180000 }, () => {
   });
 
   it("is enabled once someone is next to you", async () => {
-    await ravi.moveTo(at(5, 14));
+    await ravi.moveTo(at(10, 28));
     await eventually(async () => (await asha.connectedTo()).includes("Ravi"), { message: "call with Ravi" });
     await eventually(async () => !(await asha.shareButton()).disabled, { message: "button enabled" });
   });
@@ -58,7 +58,7 @@ describe("Screen sharing", { timeout: 180000 }, () => {
   });
 
   it("someone who walks up while you're sharing sees it straight away", async () => {
-    await cara.moveTo(at(3, 16));
+    await cara.moveTo(at(9, 26));
     await eventually(async () => (await cara.screens()).some((s) => s.width > 0), { message: "Cara sees the screen" });
   });
 
@@ -73,7 +73,7 @@ describe("Screen sharing", { timeout: 180000 }, () => {
   it("stops by itself about 5 seconds after you're in no call", async () => {
     await asha.page.click("#share-btn");
     await eventually(async () => (await ravi.screens()).length === 1, { message: "sharing again" });
-    await asha.moveTo(at(17, 9)); // walk off alone
+    await asha.moveTo(at(28, 18)); // walk off alone
     await sleep(2500);
     assert.equal((await asha.shareButton()).text, "⏹ Stop sharing", "still sharing during the grace period");
     await eventually(async () => (await asha.shareButton()).text === "🖥️ Share screen", { message: "auto-stopped" });
@@ -82,9 +82,9 @@ describe("Screen sharing", { timeout: 180000 }, () => {
 
   it("in a meeting room, it reaches everyone in the room via LiveKit", async (t) => {
     if (!livekit.available) return t.skip("LiveKit server not installed (brew install livekit)");
-    await ravi.moveTo(at(21, 2));
-    await cara.moveTo(at(27, 5));
-    await asha.moveTo(at(24, 6));
+    await ravi.moveTo(at(6, 9));
+    await cara.moveTo(at(19, 15));
+    await asha.moveTo(at(14, 15));
     await eventually(async () => (await asha.meeting())?.others.length === 2, { timeout: 15000, message: "3 in the room" });
     await asha.page.click("#share-btn");
     for (const p of [ravi, cara]) {
@@ -102,8 +102,8 @@ describe("Screen sharing", { timeout: 180000 }, () => {
 
   it("in an empty meeting room you can share before others arrive", async (t) => {
     if (!livekit.available) return t.skip("LiveKit server not installed (brew install livekit)");
-    await ravi.moveTo(at(10, 9));
-    await cara.moveTo(at(14, 9));
+    await ravi.moveTo(at(18, 28));
+    await cara.moveTo(at(26, 18));
     await eventually(async () => (await asha.meeting())?.others.length === 0, { message: "Asha alone in the room" });
     assert.equal((await asha.shareButton()).disabled, false);
   });

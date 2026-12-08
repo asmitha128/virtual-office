@@ -79,7 +79,10 @@ async function startOffice() {
     proc.stderr.on("data", (chunk) => (output += chunk));
     proc.on("exit", (code) => reject(new Error(`Office server exited (${code}):\n${output}`)));
   });
-  return { url, stop: () => proc.kill() };
+  // Make sure this server never outlives the tests, even if they crash or get cut short
+  const stop = () => proc.kill();
+  process.on("exit", stop);
+  return { url, stop };
 }
 
 function isPortOpen(port) {
@@ -188,7 +191,7 @@ async function joinOffice(url, name, { noCamera = false } = {}) {
     position: () =>
       page.evaluate(() => {
         const s = game.scene.getScene("office").me.sprite;
-        return { x: Math.round(s.x), y: Math.round(s.y), tile: tileCharAt(s.x, s.y) };
+        return { x: Math.round(s.x), y: Math.round(s.y), zone: zoneAt(s.x, s.y)?.id ?? "doorway" };
       }),
 
     // Where this player sees someone else

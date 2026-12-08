@@ -24,32 +24,57 @@ class OfficeScene extends Phaser.Scene {
   }
 
   // ---------- 1. Build the world ----------
+  // preload() runs before create(): Phaser downloads these files and waits for them
+  preload() {
+    this.load.tilemapTiledJSON("office", "assets/office.tmj");
+    this.load.image("office-tiles", "assets/office-tiles.png");
+  }
+
   create() {
     this.makeTextures();
 
-    // Turn the text map into numbers, then into a Phaser tilemap
-    const data = OFFICE_MAP.map((row) => [...row].map((ch) => TILE_INDEX[ch]));
-    this.map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
-    const tileset = this.map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0);
-    this.layer = this.map.createLayer(0, tileset, 0, 0);
-    this.layer.setCollision(SOLID_TILES);
+    // map.js reads the same file to know where rooms and walls are
+    loadOfficeMap(this.cache.tilemap.get("office").data);
 
-    // Room name signs painted on the floor
-    for (const sign of ROOM_SIGNS) {
+    // Draw the Tiled map: every tile layer, 2x bigger (16px art → 32px tiles)
+    this.map = this.make.tilemap({ key: "office" });
+    const tilesets = [this.map.addTilesetImage("office-tiles", "office-tiles")];
+    this.solidLayers = [];
+    for (const name of ["Floor", "Rugs", "Walls", "Furniture", "Decor", "Above"]) {
+      const layer = this.map.createLayer(name, tilesets, 0, 0).setScale(MAP_SCALE);
+      // Tree tops and tall plants: drawn over people (depth 4–5), under name labels (10+)
+      if (name === "Above") layer.setDepth(6);
+      if (name === "Walls" || name === "Furniture") {
+        // Every tile on these layers blocks you, except "walkable" ones (chairs)
+        layer.setCollisionByExclusion([-1]);
+        layer.forEachTile((t) => t.properties.walkable && t.setCollision(false));
+        this.solidLayers.push(layer);
+      }
+    }
+
+    // Room name signs on the floor, near the top of each room
+    for (const zone of OFFICE.zones.filter((z) => z.id !== "office" && z.id !== "garden")) {
       this.add
-        .text(sign.col * TILE, sign.row * TILE, sign.text.toUpperCase(), {
+        .text(zone.x + zone.width / 2, zone.y + 6, zone.name.toUpperCase(), {
           fontSize: "10px",
           fontFamily: "system-ui, sans-serif",
           fontStyle: "bold",
-          color: "#3d405b",
+          color: "#ffffff",
+          backgroundColor: "#00000055",
+          padding: { x: 4, y: 1 },
         })
-        .setOrigin(0.5)
-        .setAlpha(0.6)
+        .setOrigin(0.5, 0)
         .setDepth(1);
     }
 
+    // The edges of the world (the map is drawn 2x, so its real size is 2x the Tiled size).
+    // You can walk around the garden, but not off the map.
+    const worldWidth = this.map.widthInPixels * MAP_SCALE;
+    const worldHeight = this.map.heightInPixels * MAP_SCALE;
+    this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
+
     // Camera: stay inside the map, zoomed in a bit
-    this.cameras.main.setBounds(0, 0, this.map.widthInPixels, this.map.heightInPixels);
+    this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
     this.cameras.main.setZoom(1.5);
 
     // Keyboard: arrow keys + WASD
@@ -183,7 +208,8 @@ class OfficeScene extends Phaser.Scene {
     if (isMe) {
       // Round hitbox, centred in the 28px avatar image
       sprite.body.setCircle(HITBOX_RADIUS, 14 - HITBOX_RADIUS, 14 - HITBOX_RADIUS);
-      player.collider = this.physics.add.collider(sprite, this.layer); // can't walk through walls/desks
+      sprite.setCollideWorldBounds(true);
+      player.collider = this.physics.add.collider(sprite, this.solidLayers); // can't walk through walls/desks
       this.cameras.main.startFollow(sprite, true, 0.15, 0.15);
     }
 
@@ -285,8 +311,7 @@ class OfficeScene extends Phaser.Scene {
 
   // Can you stand on this tile? (inside the map and not a wall/desk/plant)
   isWalkable(col, row) {
-    const ch = OFFICE_MAP[row]?.[col];
-    return ch !== undefined && !SOLID_TILES.includes(TILE_INDEX[ch]);
+    return isWalkableTile(col, row); // from map.js
   }
 
   // Corner sliding. Works for both directions:
@@ -313,7 +338,7 @@ class OfficeScene extends Phaser.Scene {
   // Top-bar label: where am I? In a private room, also how many people are in it.
   updateZoneLabel() {
     const { x, y } = this.me.sprite;
-    let text = ZONE_NAMES[tileCharAt(x, y)] || "Open Office";
+    let text = zoneAt(x, y)?.name || "Doorway";
 
     const room = privateRoomAt(x, y);
     if (room) {
@@ -334,52 +359,9 @@ class OfficeScene extends Phaser.Scene {
     document.getElementById("online-count").textContent = `${count} online`;
   }
 
-  // Draw simple tiles and the avatar in code, so we need no image files yet.
-  // (Later: swap in a real pixel-art tileset from Kenney.nl or itch.io.)
+  // The avatar is drawn in code (a circle tinted per player)
   makeTextures() {
     const g = this.make.graphics({ x: 0, y: 0, add: false });
-    const tile = (i, fn) => fn(i * TILE);
-
-    // 0: floor
-    tile(0, (x) => {
-      g.fillStyle(0xe8dcc4).fillRect(x, 0, TILE, TILE);
-      g.lineStyle(1, 0xd6c7aa).strokeRect(x + 0.5, 0.5, TILE - 1, TILE - 1);
-    });
-    // 1: wall
-    tile(1, (x) => {
-      g.fillStyle(0x3d405b).fillRect(x, 0, TILE, TILE);
-      g.fillStyle(0x4a4e6d).fillRect(x, 0, TILE, 6);
-    });
-    // 2: desk (on floor) with a monitor
-    tile(2, (x) => {
-      g.fillStyle(0xe8dcc4).fillRect(x, 0, TILE, TILE);
-      g.fillStyle(0x8d6e63).fillRect(x + 2, 6, TILE - 4, TILE - 10);
-      g.fillStyle(0x263238).fillRect(x + 10, 9, 12, 8);
-    });
-    // 3: meeting room floor
-    tile(3, (x) => {
-      g.fillStyle(0xb9d6e8).fillRect(x, 0, TILE, TILE);
-      g.lineStyle(1, 0xa5c6da).strokeRect(x + 0.5, 0.5, TILE - 1, TILE - 1);
-    });
-    // 4: plant (on rug)
-    tile(4, (x) => {
-      g.fillStyle(0xcdb9e6).fillRect(x, 0, TILE, TILE);
-      g.fillStyle(0x795548).fillRect(x + 11, 20, 10, 9);
-      g.fillStyle(0x2e7d32).fillCircle(x + 16, 14, 10);
-    });
-    // 5: lounge rug
-    tile(5, (x) => {
-      g.fillStyle(0xcdb9e6).fillRect(x, 0, TILE, TILE);
-    });
-    // 6: huddle room floor
-    tile(6, (x) => {
-      g.fillStyle(0xc8e6c9).fillRect(x, 0, TILE, TILE);
-      g.lineStyle(1, 0xb2d8b4).strokeRect(x + 0.5, 0.5, TILE - 1, TILE - 1);
-    });
-    g.generateTexture("tiles", TILE * 7, TILE);
-    g.clear();
-
-    // Avatar: white circle with an outline — tinted per player
     g.fillStyle(0xffffff).fillCircle(14, 14, 12);
     g.lineStyle(2, 0x000000, 0.35).strokeCircle(14, 14, 12);
     g.generateTexture("avatar", 28, 28);

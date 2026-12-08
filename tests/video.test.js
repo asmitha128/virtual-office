@@ -14,9 +14,9 @@ describe("Proximity video (peer-to-peer)", { timeout: 150000 }, () => {
     cara = await joinOffice(office.url, "Cara", { noCamera: true });
     // Far apart: more than 170px between every pair (players start at random spots,
     // and anyone who started close needs to end up beyond the hang-up distance)
-    await asha.moveTo(at(3, 14));
-    await ravi.moveTo(at(17, 14));
-    await cara.moveTo(at(10, 18));
+    await asha.moveTo(at(8, 28));
+    await ravi.moveTo(at(18, 28));
+    await cara.moveTo(at(13, 20));
   });
 
   after(async () => {
@@ -32,7 +32,7 @@ describe("Proximity video (peer-to-peer)", { timeout: 150000 }, () => {
   });
 
   it("walking up to someone starts a call with real video and audio", async () => {
-    await ravi.moveTo(at(5, 14)); // 64px from Asha
+    await ravi.moveTo(at(10, 28)); // 64px from Asha
     for (const [me, them] of [[asha, "Ravi"], [ravi, "Asha"]]) {
       await eventually(
         async () => {
@@ -46,7 +46,7 @@ describe("Proximity video (peer-to-peer)", { timeout: 150000 }, () => {
   });
 
   it("the further away, the quieter (but still connected)", async () => {
-    await ravi.moveTo([at(3, 14)[0] + 140, at(3, 14)[1]]); // 140px away
+    await ravi.moveTo([at(8, 28)[0] + 140, at(8, 28)[1]]); // 140px away
     await eventually(
       async () => {
         const call = (await asha.p2pCalls()).find((c) => c.name === "Ravi");
@@ -57,7 +57,7 @@ describe("Proximity video (peer-to-peer)", { timeout: 150000 }, () => {
   });
 
   it("walking away ends the call on both sides", async () => {
-    await ravi.moveTo(at(17, 14));
+    await ravi.moveTo(at(18, 28));
     await eventually(async () => (await asha.p2pCalls()).length === 0 && (await ravi.p2pCalls()).length === 0, {
       message: "both hung up",
     });
@@ -66,7 +66,7 @@ describe("Proximity video (peer-to-peer)", { timeout: 150000 }, () => {
   it("nobody can call a busy person", async () => {
     await ravi.page.select("#status-select", "busy");
     await sleep(500);
-    await ravi.moveTo(at(5, 14));
+    await ravi.moveTo(at(10, 28));
     await sleep(2500);
     assert.deepEqual(await asha.p2pCalls(), []);
   });
@@ -77,7 +77,7 @@ describe("Proximity video (peer-to-peer)", { timeout: 150000 }, () => {
   });
 
   it("someone without a camera can still see and hear others, and shows an icon instead of black video", async () => {
-    await cara.moveTo(at(3, 16));
+    await cara.moveTo(at(9, 26));
     await eventually(async () => (await cara.connectedTo()).join() === "Asha,Ravi", { message: "Cara in calls with both" });
     await eventually(
       async () => (await cara.p2pCalls()).every((c) => c.videoWidth > 0 && c.audio === 1),

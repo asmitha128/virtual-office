@@ -1,0 +1,724 @@
+{
+ "tileSize": 16,
+ "columns": 16,
+ "rows": 8,
+ "objects": {
+  "wood": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     0
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "carpetPurple": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     1
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "carpetGrey": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     2
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "carpetBlue": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     3
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "tileLilac": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     4
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "tileKitchen": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     5
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "grassA": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     6
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "grassB": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     7
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "path": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     8
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "wallTop": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     9
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "wallHigh": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     10
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "wallLow": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     11
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "windowHigh": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     12
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "windowLow": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     13
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "pictureOrange": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     14
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "pictureLandscape": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     15
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "clock": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     16
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "tv": {
+   "w": 2,
+   "h": 1,
+   "ids": [
+    [
+     17,
+     18
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "whiteboard": {
+   "w": 2,
+   "h": 1,
+   "ids": [
+    [
+     19,
+     20
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "deskFront": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     21
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "deskBack": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     22
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "deskFrontDual": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     23
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "deskBackDual": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     24
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "deskFrontLaptop": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     25
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "deskBackLaptop": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     26
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "chairFront": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     27
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "chairBack": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     28
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "tableL": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     29
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "tableM": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     30
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "tableR": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     31
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "receptionDesk": {
+   "w": 3,
+   "h": 1,
+   "ids": [
+    [
+     32,
+     33,
+     34
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "bookshelf": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     35
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "whiteboardEasel": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     36
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "printer": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     37
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "waterCooler": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     38
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "lamp": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     39
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "sofaDown": {
+   "w": 3,
+   "h": 1,
+   "ids": [
+    [
+     40,
+     41,
+     42
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "sofaUp": {
+   "w": 3,
+   "h": 1,
+   "ids": [
+    [
+     43,
+     44,
+     45
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "sofaBlueDown": {
+   "w": 3,
+   "h": 1,
+   "ids": [
+    [
+     48,
+     49,
+     50
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "armchairDown": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     51
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "armchairRight": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     52
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "armchairLeft": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     53
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "coffeeTable": {
+   "w": 3,
+   "h": 1,
+   "ids": [
+    [
+     54,
+     55,
+     56
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "roundTable": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     57
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "stool": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     58
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "pingPong": {
+   "w": 3,
+   "h": 2,
+   "ids": [
+    [
+     59,
+     60,
+     61
+    ],
+    [
+     75,
+     76,
+     77
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "counter": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     62
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "counterSink": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     63
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "counterCoffee": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     80
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "counterFruit": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     81
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "fridge": {
+   "w": 1,
+   "h": 2,
+   "ids": [
+    [
+     82
+    ],
+    [
+     98
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "plant": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     83
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "plantTall": {
+   "w": 1,
+   "h": 2,
+   "ids": [
+    [
+     84
+    ],
+    [
+     100
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 1
+  },
+  "flowerPot": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     85
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "treeRound": {
+   "w": 2,
+   "h": 2,
+   "ids": [
+    [
+     86,
+     87
+    ],
+    [
+     102,
+     103
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 1
+  },
+  "treePink": {
+   "w": 2,
+   "h": 2,
+   "ids": [
+    [
+     88,
+     89
+    ],
+    [
+     104,
+     105
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 1
+  },
+  "pine": {
+   "w": 1,
+   "h": 2,
+   "ids": [
+    [
+     90
+    ],
+    [
+     106
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 1
+  },
+  "bush": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     91
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "flowers": {
+   "w": 1,
+   "h": 1,
+   "ids": [
+    [
+     92
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  },
+  "pond": {
+   "w": 3,
+   "h": 2,
+   "ids": [
+    [
+     93,
+     94,
+     95
+    ],
+    [
+     109,
+     110,
+     111
+    ]
+   ],
+   "walkable": false,
+   "aboveRows": 0
+  },
+  "bench": {
+   "w": 2,
+   "h": 1,
+   "ids": [
+    [
+     112,
+     113
+    ]
+   ],
+   "walkable": true,
+   "aboveRows": 0
+  }
+ }
+}
