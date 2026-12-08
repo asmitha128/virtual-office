@@ -103,11 +103,13 @@ function rng(seed) {
 }
 
 // ---------- Registry: every object, its size in tiles, and how it behaves ----------
-const OBJECTS = []; // { name, w, h, img, walkable, aboveRows }
+// seat: which way you face when sitting on it ("down", "up", "left", "right", or "auto" = toward
+// the furniture next to it), or none
+const OBJECTS = []; // { name, w, h, img, walkable, aboveRows, seat }
 function obj(name, w, h, draw, opts = {}) {
   const img = new Img(w * T, h * T);
   draw(img);
-  OBJECTS.push({ name, w, h, img, walkable: !!opts.walkable, aboveRows: opts.aboveRows || 0 });
+  OBJECTS.push({ name, w, h, img, walkable: !!opts.walkable, aboveRows: opts.aboveRows || 0, seat: opts.seat || null });
   return img;
 }
 function mirror(name, of, opts = {}) {
@@ -263,13 +265,13 @@ obj("chairFront", 1, 1, (g) => {
   g.box(3, 8, 10, 5, C.chair, C.out);
   g.rect(7, 13, 2, 1, C.out); g.hline(5, 14, 6, C.out);
   g.px(4, 15, C.out); g.px(11, 15, C.out); g.px(7, 15, C.out); g.px(8, 15, C.out);
-}, { walkable: true });
+}, { walkable: true, seat: "down" });
 obj("chairBack", 1, 1, (g) => {
   g.box(3, 0, 10, 4, C.chair, C.out);
   g.box(4, 3, 8, 7, C.chair2, C.out); g.hline(5, 4, 6, C.chair3);
   g.rect(7, 10, 2, 1, C.out); g.hline(5, 11, 6, C.out);
   g.px(4, 12, C.out); g.px(11, 12, C.out); g.px(7, 12, C.out); g.px(8, 12, C.out);
-}, { walkable: true });
+}, { walkable: true, seat: "up" });
 
 // Long white meeting table: left end, middle, right end
 for (const part of ["L", "M", "R"]) {
@@ -338,16 +340,16 @@ function sofaUp(g, p, w) {
 }
 const PEACH = [C.sofa1, C.sofa2, C.sofa3, C.sofaOut];
 const BLUE = [C.bsofa1, C.bsofa2, C.bsofa3, C.bsofaOut];
-obj("sofaDown", 3, 1, (g) => sofaDown(g, PEACH, 48), { walkable: true });
-obj("sofaUp", 3, 1, (g) => sofaUp(g, PEACH, 48), { walkable: true });
-obj("sofaBlueDown", 3, 1, (g) => sofaDown(g, BLUE, 48), { walkable: true });
-obj("armchairDown", 1, 1, (g) => sofaDown(g, PEACH, 16), { walkable: true });
+obj("sofaDown", 3, 1, (g) => sofaDown(g, PEACH, 48), { walkable: true, seat: "down" });
+obj("sofaUp", 3, 1, (g) => sofaUp(g, PEACH, 48), { walkable: true, seat: "up" });
+obj("sofaBlueDown", 3, 1, (g) => sofaDown(g, BLUE, 48), { walkable: true, seat: "down" });
+obj("armchairDown", 1, 1, (g) => sofaDown(g, PEACH, 16), { walkable: true, seat: "down" });
 obj("armchairRight", 1, 1, (g) => { // backrest on the left, you sit facing right
   g.box(2, 1, 13, 14, C.sofa1, C.sofaOut);
   g.box(2, 1, 5, 14, C.sofa2, C.sofaOut); g.vline(3, 2, 12, C.sofa3);
   g.box(2, 1, 13, 4, C.sofa2, C.sofaOut); g.box(2, 11, 13, 4, C.sofa2, C.sofaOut);
-}, { walkable: true });
-mirror("armchairLeft", "armchairRight");
+}, { walkable: true, seat: "right" });
+mirror("armchairLeft", "armchairRight", { seat: "left" });
 obj("coffeeTable", 3, 1, (g) => {
   g.box(2, 3, 44, 8, C.table1, C.table2); g.hline(4, 4, 40, C.table3);
   g.rect(3, 11, 42, 2, C.table2);
@@ -362,7 +364,7 @@ obj("roundTable", 1, 1, (g) => {
 obj("stool", 1, 1, (g) => {
   g.rect(7, 10, 2, 4, "#8a93a3"); g.hline(5, 14, 6, "#8a93a3");
   g.oval(8, 8, 5, 3.5, C.orange, "#b5622a"); g.hline(5, 7, 5, "#f8b77a");
-}, { walkable: true });
+}, { walkable: true, seat: "auto" }); // "auto": face the table next to it
 obj("pingPong", 3, 2, (g) => {
   g.box(1, 2, 46, 22, C.pp1, "#1e6a3b");
   g.rect(3, 4, 42, 1, C.white); g.rect(3, 21, 42, 1, C.white); g.rect(3, 4, 1, 18, C.white); g.rect(44, 4, 1, 18, C.white);
@@ -464,7 +466,7 @@ obj("pond", 3, 2, (g) => {
 obj("bench", 2, 1, (g) => {
   g.box(1, 3, 30, 4, C.table1, C.table2); g.box(1, 7, 30, 4, C.table1, C.table2);
   g.rect(3, 11, 2, 4, C.out); g.rect(27, 11, 2, 4, C.out);
-}, { walkable: true });
+}, { walkable: true, seat: "down" });
 
 // ---------- Pack everything into one sheet (16 tiles wide), then save ----------
 const COLS = 16;
@@ -487,7 +489,7 @@ for (const { o, col, row } of placed) {
   // ids[r][c] = tile number in the sheet for that part of the object
   const ids = [];
   for (let r = 0; r < o.h; r++) ids.push(Array.from({ length: o.w }, (_, c) => (row + r) * COLS + col + c));
-  manifest.objects[o.name] = { w: o.w, h: o.h, ids, walkable: o.walkable, aboveRows: o.aboveRows };
+  manifest.objects[o.name] = { w: o.w, h: o.h, ids, walkable: o.walkable, aboveRows: o.aboveRows, seat: o.seat };
 }
 
 function savePng(img, file) {

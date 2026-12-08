@@ -42,6 +42,10 @@
         <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>
         <span id="chat-unread" class="rail-badge hidden"></span>
       </button>
+      <button class="rail-btn" data-panel="meetings" title="Meetings">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+        <span id="meetings-live" class="rail-badge rail-dot hidden"></span>
+      </button>
       <div class="rail-spacer"></div>
       <button id="collapse-btn" class="rail-btn" title="Hide panel">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
@@ -53,13 +57,42 @@
       <div id="people-panel" class="panel-page">
         <header class="panel-header"><h2>Virtual Office</h2></header>
         <div id="invite-card">
-          <h3>Work together, from anywhere</h3>
-          <p>Send your team the link to this office.</p>
-          <button id="invite-btn" type="button">Copy invite link</button>
+          <span>Invite your team</span>
+          <button id="invite-btn" type="button">Copy link</button>
         </div>
         <input id="people-search" type="search" placeholder="Search people" autocomplete="off" />
         <div class="section-title" id="online-count">1 online</div>
         <ul id="people-list"></ul>
+      </div>
+
+      <!-- Meetings: schedule one, see what's coming up, join -->
+      <div id="meetings-panel" class="panel-page hidden">
+        <header class="panel-header"><h2>Meetings</h2></header>
+        <button id="new-meeting-btn" type="button">+ Schedule a meeting</button>
+        <form id="meeting-form" class="hidden">
+          <label>Title <input id="meeting-title" type="text" maxlength="60" placeholder="e.g. Daily standup" required /></label>
+          <label>When <input id="meeting-start" type="datetime-local" required /></label>
+          <label>How long
+            <select id="meeting-duration">
+              <option value="15">15 min</option><option value="30" selected>30 min</option>
+              <option value="45">45 min</option><option value="60">1 hour</option>
+              <option value="90">1.5 hours</option><option value="120">2 hours</option>
+            </select>
+          </label>
+          <label>Where <select id="meeting-room"></select></label>
+          <fieldset>
+            <legend>Who</legend>
+            <label class="check"><input id="meeting-everyone" type="checkbox" checked /> Everyone</label>
+            <div id="meeting-people" class="hidden"></div>
+          </fieldset>
+          <div class="form-row">
+            <button type="button" id="meeting-cancel-btn" class="secondary">Cancel</button>
+            <button type="submit" id="meeting-save-btn">Schedule</button>
+          </div>
+          <p id="meeting-error" class="form-error"></p>
+        </form>
+        <div class="section-title">Upcoming</div>
+        <ul id="meeting-list"></ul>
       </div>
 
       <!-- Chat: a tab for everyone + one per private chat -->
@@ -113,6 +146,7 @@
   <script src="avatar.js"></script>
   <script src="join.js"></script>
   <script src="ui.js"></script>
+  <script src="schedule.js"></script>
   <script src="meeting.js"></script>
   <script src="video.js"></script>
   <script src="game.js"></script>

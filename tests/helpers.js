@@ -242,8 +242,14 @@ async function joinOffice(url, name, { noCamera = false, look = null } = {}) {
         return m ? { room: m.name, state: m.state, others: [...m.remoteParticipants.values()].map((p) => p.name).sort() } : null;
       }),
 
-    // Open a sidebar panel: "people" or "chat"
-    openPanel: (name) => page.click(`.rail-btn[data-panel="${name}"]`),
+    // Open a sidebar panel: "people", "chat" or "meetings" (clicking the open one would hide it)
+    openPanel: async (name) => {
+      const open = await page.evaluate(
+        (name) => document.querySelector(`.rail-btn[data-panel="${name}"]`).classList.contains("active") && !document.body.classList.contains("panel-collapsed"),
+        name
+      );
+      if (!open) await page.click(`.rail-btn[data-panel="${name}"]`);
+    },
 
     zoneLabel: () => page.$eval("#zone-label", (el) => el.textContent),
     // Every message in every chat tab, including tabs that aren't open

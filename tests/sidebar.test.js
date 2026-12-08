@@ -73,7 +73,7 @@ describe("Sidebar", { timeout: 120000 }, () => {
     await asha.page.click("#invite-btn");
     // Copying takes a moment. Headless Chrome may block the clipboard; then the link is shown instead.
     await eventually(
-      async () => ["Link copied ✓", office.url + "/"].includes(await asha.page.$eval("#invite-btn", (b) => b.textContent)),
+      async () => ["Copied ✓", office.url + "/"].includes(await asha.page.$eval("#invite-btn", (b) => b.textContent)),
       { message: "invite button shows the result" }
     );
   });

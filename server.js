@@ -9,6 +9,7 @@ const fs = require("fs");
 const { loadOfficeMap, privateRoomAt, randomSpawn, PRIVATE_ROOMS, ZONE_NAMES } = require("./public/map.js");
 loadOfficeMap(JSON.parse(fs.readFileSync(path.join(__dirname, "public/assets/office.tmj"), "utf8")));
 const { validLook } = require("./public/avatar.js"); // checks a character look is valid
+const { createScheduler } = require("./scheduler.js"); // scheduled meetings
 
 const app = express();
 const server = http.createServer(app); // Socket.io needs a raw HTTP server to attach to
@@ -50,6 +51,9 @@ const MIN_CHAT_GAP_MS = 500;     // anti-spam: at most 2 messages per second per
 const MIN_WAVE_GAP_MS = 2000;    // anti-spam: at most one wave every 2 seconds per person
 const chatHistory = [];
 
+// Scheduled meetings (see scheduler.js)
+const scheduler = createScheduler({ io, players, rooms: PRIVATE_ROOMS, roomNames: ZONE_NAMES });
+
 // Checks a chat message (group or private). Returns the cleaned text, or null if it
 // should be dropped. Shared so both kinds of chat follow exactly the same rules.
 function cleanMessage(socket, p, text) {
@@ -85,6 +89,7 @@ io.on("connection", (socket) => {
     socket.emit("init", { selfId: socket.id, players, chatHistory });
     // ...and tell everyone else that someone new arrived.
     socket.broadcast.emit("playerJoined", players[socket.id]);
+    scheduler.welcome(socket, players[socket.id]); // the meeting calendar, and anything starting now
     console.log(`+ ${cleanName} joined (${Object.keys(players).length} online)`);
   });
 
@@ -145,6 +150,19 @@ io.on("connection", (socket) => {
     p.lastWaveAt = now;
     io.to(target.id).emit("waved", { from: p.id, name: p.name });
     io.emit("emote", { id: p.id, emoji: "👋" });
+  });
+
+  // Schedule a meeting / cancel one you organised. The reply tells the browser how it went.
+  socket.on("scheduleMeeting", (data, reply) => {
+    const p = players[socket.id];
+    if (!p || typeof reply !== "function") return;
+    reply(scheduler.schedule(p, data));
+  });
+  socket.on("cancelMeeting", (id, reply) => {
+    const p = players[socket.id];
+    if (!p) return;
+    const ok = scheduler.cancel(p, id);
+    if (typeof reply === "function") reply({ ok });
   });
 
   // 4. A player changed their status (available / busy / away)

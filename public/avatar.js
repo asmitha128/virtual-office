@@ -1,7 +1,7 @@
 // avatar.js — draws the little pixel-art people, in code (no image files).
 //
 // A "look" is 4 numbers: { skin, hair, style, shirt }, each an index into the lists below.
-// From a look we draw a sprite sheet: 4 directions x 3 frames (standing, step, other step),
+// From a look we draw a sprite sheet: 4 directions x 4 frames (standing, step, other step, sitting),
 // each frame 16x24 pixels (shown at 2x in the game).
 //
 // The same file runs in the browser (game + join-screen preview) and on the server,
@@ -11,7 +11,8 @@ const AVATAR = {
   W: 16,
   H: 24,
   DIRS: ["down", "left", "right", "up"], // rows of the sprite sheet
-  FRAMES: 3,                             // columns: 0 = standing, 1 and 2 = walking
+  FRAMES: 4,                             // columns: 0 = standing, 1 and 2 = walking, 3 = sitting
+  SIT: 3,
   SKINS: [["#f7dcc0", "#e8c3a2"], ["#eec39b", "#d9a67c"], ["#c98f62", "#b07548"], ["#9c6741", "#83532f"], ["#6b4630", "#553522"]],
   HAIRS: [["#2a2221", "#1a1414"], ["#5b3a26", "#432a1b"], ["#a3642f", "#854f22"], ["#e3b85e", "#c99b43"], ["#c4452f", "#9e3423"], ["#8a8e99", "#6f737e"]],
   STYLES: ["Short", "Long", "Bun"],
@@ -49,11 +50,18 @@ function paintFrame(ctx, look, dir, frame, ox, oy) {
   const style = AVATAR.STYLES[look.style];
   const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(ox + x, oy + y, w, h); };
 
-  // Walking: the body bobs up 1px on the step frames
-  const bob = frame === 0 ? 0 : -1;
+  // Walking: the body bobs up 1px on the step frames. Sitting: the body is 3px lower.
+  const sitting = frame === AVATAR.SIT;
+  const bob = sitting ? 3 : frame === 0 ? 0 : -1;
   const up = (y) => y + bob;
 
-  if (dir === "down" || dir === "up") {
+  if (sitting && dir === "down") {
+    // Lap (thighs pointing at you, so they look short) and feet under the seat
+    r(4, 20, 8, 2, pants); r(8, 20, 1, 2, pantsShade);
+    r(4, 22, 3, 1, AVATAR.SHOES); r(9, 22, 3, 1, AVATAR.SHOES);
+  } else if (sitting && dir === "up") {
+    r(4, 20, 8, 2, pants); // from behind you only see a bit of lap
+  } else if (dir === "down" || dir === "up") {
     // Legs (frame 1 lifts the left leg, frame 2 the right one)
     r(5, 17, 6, 2, pants);
     const leg = (x, lifted) => {
@@ -63,7 +71,9 @@ function paintFrame(ctx, look, dir, frame, ox, oy) {
     leg(5, frame === 1);
     leg(8, frame === 2);
     r(8, 18, 1, 1, pantsShade);
+  }
 
+  if (dir === "down" || dir === "up") {
     // Body and arms (arms swing opposite to the legs)
     r(4, up(11), 8, 6, shirt);
     r(4, up(16), 8, 1, shirtShade);
@@ -94,12 +104,16 @@ function paintFrame(ctx, look, dir, frame, ox, oy) {
   }
 
   // ----- Facing left (right is drawn as a mirror image of this) -----
-  // Legs: standing = together; walking = one in front, one behind
-  r(6, 17, 4, 1, pants);
-  if (frame === 0) {
+  // Legs: standing = together; walking = one in front, one behind; sitting = thigh forward
+  if (sitting) {
+    r(3, 20, 7, 2, pants); r(3, 21, 7, 1, pantsShade);
+    r(2, 22, 3, 1, AVATAR.SHOES);
+  } else if (frame === 0) {
+    r(6, 17, 4, 1, pants);
     r(6, 18, 4, 3, pants); r(5, 21, 5, 1, AVATAR.SHOES);
     r(8, 18, 1, 3, pantsShade);
   } else {
+    r(6, 17, 4, 1, pants);
     const front = frame === 1 ? 4 : 5, back = frame === 1 ? 8 : 7;
     r(back, 18, 2, 3, pantsShade); r(back, 21, 3, 1, AVATAR.SHOES);
     r(front + 1, 18, 2, 3, pants); r(front, 21, 3, 1, AVATAR.SHOES);
@@ -108,7 +122,7 @@ function paintFrame(ctx, look, dir, frame, ox, oy) {
   r(5, up(11), 6, 6, shirt);
   r(5, up(16), 6, 1, shirtShade);
   // Arm: upper arm straight down, lower arm swings forward / back with the step
-  const handX = frame === 1 ? 5 : frame === 2 ? 9 : 7;
+  const handX = sitting ? 4 : frame === 1 ? 5 : frame === 2 ? 9 : 7;
   r(7, up(11), 2, 3, shirtShade);
   r(handX, up(14), 2, 1, shirtShade);
   r(handX, up(15), 2, 1, skin);

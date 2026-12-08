@@ -46,12 +46,13 @@ function initUI(socket, scene) {
 
   // ================= Sidebar: which panel is showing =================
   let panel = "people";
+  const PAGES = { people: "people-panel", chat: "chat", meetings: "meetings-panel" }; // rail button → page
 
   function showPanel(name) {
     panel = name;
     document.body.classList.remove("panel-collapsed");
     for (const page of document.querySelectorAll(".panel-page")) {
-      page.classList.toggle("hidden", page.id !== (name === "chat" ? "chat" : "people-panel"));
+      page.classList.toggle("hidden", page.id !== PAGES[name]);
     }
     for (const btn of document.querySelectorAll(".rail-btn[data-panel]")) {
       btn.classList.toggle("active", btn.dataset.panel === name);
@@ -59,15 +60,18 @@ function initUI(socket, scene) {
     if (name === "chat") switchTo(active); // marks the open conversation as read
     scene.scale.refresh(); // the game area changed size
   }
-  const chatVisible = () => panel === "chat" && !document.body.classList.contains("panel-collapsed");
+  const collapsed = () => document.body.classList.contains("panel-collapsed");
+  const chatVisible = () => panel === "chat" && !collapsed();
 
-  for (const btn of document.querySelectorAll(".rail-btn[data-panel]")) {
-    btn.addEventListener("click", () => showPanel(btn.dataset.panel));
-  }
-  document.getElementById("collapse-btn").addEventListener("click", () => {
+  function togglePanel() {
     document.body.classList.toggle("panel-collapsed");
     scene.scale.refresh();
-  });
+  }
+  // Click an icon to open its panel; click the icon of the panel that's already open to hide it
+  for (const btn of document.querySelectorAll(".rail-btn[data-panel]")) {
+    btn.addEventListener("click", () => (btn.dataset.panel === panel && !collapsed() ? togglePanel() : showPanel(btn.dataset.panel)));
+  }
+  document.getElementById("collapse-btn").addEventListener("click", togglePanel);
 
   // Invite: copy this office's address, so you can paste it to your team
   const inviteBtn = document.getElementById("invite-btn");
@@ -75,11 +79,11 @@ function initUI(socket, scene) {
     const link = location.origin + "/";
     try {
       await navigator.clipboard.writeText(link);
-      inviteBtn.textContent = "Link copied ✓";
+      inviteBtn.textContent = "Copied ✓";
     } catch {
       inviteBtn.textContent = link; // clipboard not allowed: show the link to copy by hand
     }
-    setTimeout(() => (inviteBtn.textContent = "Copy invite link"), 2500);
+    setTimeout(() => (inviteBtn.textContent = "Copy link"), 2500);
   });
 
   // ================= Conversations (tabs) =================
@@ -261,22 +265,29 @@ function initUI(socket, scene) {
   });
 
   // Enter = start typing, Escape = stop typing / close menu
+  // Typing in any text box or dropdown (chat, search, the meeting form...)
+  function isTyping() {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (el.tagName === "INPUT") return el.type !== "checkbox"; // a ticked box doesn't need the arrow keys
+    return el.tagName === "SELECT" || el.tagName === "TEXTAREA";
+  }
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && document.activeElement !== input && document.activeElement !== search) {
+    // Enter = start chatting, unless you're already typing somewhere
+    if (e.key === "Enter" && !isTyping()) {
       e.preventDefault();
       showPanel("chat");
       input.focus();
     } else if (e.key === "Escape") {
-      if (document.activeElement === input || document.activeElement === search) document.activeElement.blur();
+      if (isTyping()) document.activeElement.blur();
       closeMenu();
     }
   });
 
   // While typing, forget which movement keys were held, so you don't keep walking
-  for (const box of [input, search]) {
-    box.addEventListener("focus", () => scene.input.keyboard.resetKeys());
-    box.addEventListener("blur", () => scene.input.keyboard.resetKeys());
-  }
+  document.addEventListener("focusin", () => isTyping() && scene.input.keyboard.resetKeys());
+  document.addEventListener("focusout", () => scene.input.keyboard.resetKeys());
 
   // ================= Status =================
   statusSelect.addEventListener("change", () => {
@@ -367,6 +378,7 @@ function initUI(socket, scene) {
     openPlayerMenu,
     refreshPeople,
     toast,
+    showPanel,
 
     addMessage(msg) {
       append("all", messageRow(msg.name, msg.color, msg.text, msg.id));
@@ -405,8 +417,7 @@ function initUI(socket, scene) {
     },
 
     // True while the keyboard belongs to the chat box or status picker, not the game
-    isTyping() {
-      return [input, statusSelect, search].includes(document.activeElement);
-    },
+    // Is the keyboard busy with a text box or a dropdown (chat, search, meeting form...)?
+    isTyping,
   };
 }

@@ -5,9 +5,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { at, sleep, eventually, startOffice, joinOffice } = require("./helpers");
-const { loadOfficeMap, findPath, isWalkableTile } = require("../public/map.js");
+const { loadOfficeMap, findPath, isWalkableTile, seatAt, seatsIn } = require("../public/map.js");
 
-describe("Route finder (findPath)", () => {
+describe("Map: routes and seats", () => {
   before(() => {
     loadOfficeMap(JSON.parse(fs.readFileSync(path.join(__dirname, "../public/assets/office.tmj"), "utf8")));
   });
@@ -28,6 +28,15 @@ describe("Route finder (findPath)", () => {
 
   it("returns null when the goal is inside a wall", () => {
     assert.equal(findPath(22, 19, 5, 10), null);
+  });
+
+  it("knows the seats: which way you face on each, and the 20 chairs in the Meeting Room", () => {
+    assert.equal(seatAt(7, 11), "down"); // chair above the meeting table
+    assert.equal(seatAt(7, 13), "up");   // chair below it
+    assert.equal(seatAt(21, 11), "right"); // kitchen stools face the table between them
+    assert.equal(seatAt(23, 11), "left");
+    assert.equal(seatAt(22, 19), null);  // plain floor
+    assert.equal(seatsIn("m").length, 20);
   });
 });
 

@@ -4,7 +4,7 @@
   "description": "A small virtual office (2D map + proximity video) for 20-30 people",
   "main": "index.js",
   "scripts": {
-    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "test": "node --test --test-concurrency=1 --test-timeout=180000 \"tests/*.test.js\"",
     "start": "node server.js",
     "dev": "node --watch server.js"
   },

@@ -180,9 +180,17 @@ const spawn = [rect("Spawn", 20, 13, 39, 19)];
 const tileLayer = (id, name, data) => ({ id, name, type: "tilelayer", width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data });
 const objLayer = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
 
-// Tiles you can walk onto (chairs, sofas, flowers...), marked in the tileset
-const walkableTiles = [];
-for (const o of Object.values(TILES.objects)) if (o.walkable) for (const row of o.ids) walkableTiles.push(...row);
+// Tiles you can walk onto (chairs, sofas, flowers...), marked in the tileset.
+// Seats also say which way you face when you sit on them.
+const tileProps = [];
+for (const o of Object.values(TILES.objects)) {
+  if (!o.walkable) continue;
+  for (const row of o.ids) for (const id of row) {
+    const properties = [{ name: "walkable", type: "bool", value: true }];
+    if (o.seat) properties.push({ name: "seat", type: "string", value: o.seat });
+    tileProps.push({ id, properties });
+  }
+}
 
 const tmj = {
   type: "map", version: "1.10", tiledversion: "1.11.0", orientation: "orthogonal", renderorder: "right-down",
@@ -202,7 +210,7 @@ const tmj = {
     firstgid: FIRST_GID, name: "office-tiles", image: "office-tiles.png",
     imagewidth: TILES.columns * S, imageheight: TILES.rows * S,
     tilewidth: S, tileheight: S, margin: 0, spacing: 0, columns: TILES.columns, tilecount: TILES.columns * TILES.rows,
-    tiles: walkableTiles.map((id) => ({ id, properties: [{ name: "walkable", type: "bool", value: true }] })),
+    tiles: tileProps,
   }],
 };
 fs.writeFileSync(OUT, JSON.stringify(tmj));

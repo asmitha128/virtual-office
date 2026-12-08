@@ -19,9 +19,11 @@ A small browser-based virtual office for teams of 20–30 people. Everyone gets 
 - Status: Available 🟢 / Busy 🔴 / Away 🟡, shown as a dot next to each name
 - **Private messages:** click someone's avatar (or their name in chat) → **💬 Message**. Each private chat gets its own tab with an unread count
 - **Wave 👋:** click someone → **👋 Wave**. They get a notification ("Asha waved at you") with a **Walk over** button, and everyone nearby sees a 👋 float up above your head
+- **Sit down 🪑:** stop on a chair, sofa, stool or bench and your character sits, facing the desk or table (stools work out which way their table is). Everyone sees you sitting; walk away to stand up
+- **Scheduled meetings 📅:** in the **Meetings** panel, schedule a meeting (title, time, length, room, and either everyone or chosen people). Everyone sees the office calendar. When it starts, invited people get a pop-up with a chime and a **Join** button, which walks you into the meeting room and sits you on a free chair. People who arrive late still get the pop-up. Nobody can double-book a room, and only the organiser can cancel
 - **Walk over 🚶:** click someone (on the map or in the People list) → **🚶 Walk over**, and your character walks to them by itself, finding its way around walls, desks and through doors, and stops next to them, facing them. Press any movement key to take back control
 - Late joiners see the last 50 group-chat messages and everyone's current status
-- **Sidebar:** a **People** panel (who's online, their status and which room they're in, search, click someone to message them, and an **Invite** button that copies the office link) and a **Chat** panel. A red number on the chat icon counts unread messages while the chat is closed. The panel can be hidden to give the office the whole screen
+- **Sidebar** (slim; click the open panel's icon to hide it and give the office the whole screen): a **People** panel (who's online, their status and which room they're in, search, click someone to message them, and an **Invite** button that copies the office link) and a **Chat** panel. A red number on the chat icon counts unread messages while the chat is closed. The panel can be hidden to give the office the whole screen
 - **Control bar** at the bottom: status, mic, camera and screen sharing in one place; short notifications pop up just above it
 - The top bar shows which room you're in
 
@@ -180,6 +182,10 @@ sequenceDiagram
 | Event | Direction | Data | Meaning |
 |---|---|---|---|
 | `wave` | client → server | `id` | Wave at that player (at most once every 2 s) |
+| `scheduleMeeting` | client → server (with reply) | `{ title, start, duration, room, invite }` → `{ meeting }` or `{ error, clash? }` | Book a room. `start` is milliseconds since 1970 (UTC), `duration` in minutes, `invite` a list of names (empty = everyone) |
+| `cancelMeeting` | client → server (with reply) | `id` → `{ ok }` | Cancel a meeting (organiser only) |
+| `meetings` | server → all | `[meeting, ...]` | The whole office calendar, sent on join and on every change |
+| `meetingStarting` | server → invited players | `meeting` | It's time: show the pop-up with a Join button |
 | `waved` | server → that player | `{ from, name }` | Someone waved at you |
 | `emote` | server → all | `{ id, emoji }` | Show an emoji (👋) above that player's head |
 | `join` | client → server | `{ name, look }` | "I'm here, this is my name and what I look like" (the server checks the look) |
@@ -206,6 +212,7 @@ sequenceDiagram
 ```
 ashproj/
 ├── server.js          # Node server: Express (files) + Socket.io (real-time)
+├── scheduler.js       # Scheduled meetings: checks, room bookings, a timer per meeting
 ├── package.json       # Project info, dependencies, and the start/dev/test scripts
 ├── tools/
 │   ├── draw-tiles.js  # Draws all the art (floors, walls, furniture, garden) → office-tiles.png
@@ -224,6 +231,7 @@ ashproj/
     ├── avatar.js      # Draws the characters in code (4 directions × 3 frames); also checks looks on the server
     ├── join.js        # Join screen: pick your look, walking preview, remembered in localStorage
     ├── ui.js          # Sidebar (People list, invite, Chat with group + private tabs), person card (Message / Wave / Walk over), notifications
+    ├── schedule.js    # Meetings panel: schedule form, calendar list, the "meeting starting" pop-up
     ├── video.js       # Camera/mic, peer-to-peer calls in open space, video tiles
     ├── meeting.js     # Room calls through LiveKit (join/leave as you walk in/out)
     └── game.js        # Phaser game: map, movement, "Walk over" autopilot, networking, avatars, bubbles, emotes
@@ -265,7 +273,7 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 
 ## Testing
 
-The project has **63 automated tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
+The project has **71 automated tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
 
 ```bash
 npm test
@@ -279,8 +287,9 @@ npm test
 | `tests/rooms.test.js` | Room passes refused outside the room; one LiveKit call per room at any distance; wall privacy; separate rooms; switching between LiveKit and P2P; busy |
 | `tests/screen.test.js` | Sharing only when in a call; reaches exactly the people in the call; late joiners; Chrome's stop bar; auto-stop when alone; sharing in rooms via LiveKit |
 | `tests/sidebar.test.js` | People list with status and room; search; click a name to message; unread badge; invite link |
-| `tests/avatar.test.js` | Your chosen look is what others see; walking frames; facing walls; look remembered; server rejects bad looks |
-| `tests/interactions.test.js` | Route finder (stays on walkable tiles, never cuts corners); waving (notification, 👋, no spamming); Walk over through a door; a movement key cancels it; the Walk over button on a wave notification |
+| `tests/avatar.test.js` | Your chosen look is what others see; walking frames; facing walls; sitting on chairs and armchairs; look remembered; server rejects bad looks |
+| `tests/meetings.test.js` | Scheduling through the form; the server's checks (past times, missing title, double bookings, organiser-only cancel); the pop-up at the start time; Join walks you to a chair; invite lists; late joiners |
+| `tests/interactions.test.js` | Route finder (stays on walkable tiles, never cuts corners); seats and which way they face; waving (notification, 👋, no spamming); Walk over through a door; a movement key cancels it; the Walk over button on a wave notification |
 
 How the tests are built:
 - **No interference:** each test file starts its own office server on a random free port, with its own LiveKit room names, so tests never touch a running office.
@@ -323,6 +332,7 @@ How the tests are built:
 - [x] **Step 6a:** Pixel-art office in Tiled format, with original art drawn in code
 - [x] **Step 6b:** Walking characters + choose your look (skin, hair, hairstyle, shirt)
 - [x] **Extra:** Wave at people, "Walk over" autopilot, bottom control bar, notifications
+- [x] **Extra:** Sitting on chairs, scheduled meetings with a Join pop-up, slimmer sidebar
 - [ ] **Step 7:** One unique feature (e.g. focus-mode desks)
 - [ ] **Step 8:** Deploy, load-test with 30 bot players, record metrics
 
@@ -336,8 +346,16 @@ How the tests are built:
 - **Private messages aren't saved.** Refreshing the page or reconnecting clears your private chats (group chat keeps its last 50 messages).
 - **Room calls need the LiveKit server running.** If it isn't, the chat shows "Couldn't reach the meeting media server" and retries every 5 seconds.
 - **Camera needs HTTPS** on anything other than `localhost`, which deployment will provide.
+- **Scheduled meetings live in the server's memory.** Restarting the server forgets them, and people are invited by name (there are no accounts yet). A database and logins would fix both.
 
 ## Changelog
+
+### Sitting, scheduled meetings, slimmer sidebar
+- **Sitting** (`avatar.js`, `map.js`, `game.js`, `tools/`): characters got a 4th frame, sitting (body lower, lap and feet drawn). In the tile art, chairs, sofas, armchairs, stools and benches now say which way you face when sitting on them (`seat`), and `build-map.js` copies that into the Tiled map as a tile property. `map.js` reads it: `seatAt(col, row)` and `seatsIn(room)`; stools are `auto` and face the table next to them. In the game, if you stand still on a seat for 0.3 s you slide into the middle of it; anyone standing still in the middle of a seat is drawn sitting. Every browser works this out from positions alone, so sitting needs **no new network messages**
+- **Scheduled meetings** (`scheduler.js`, `server.js`, `schedule.js`): the server keeps the calendar and sets a timer for each meeting, so everyone gets the pop-up at the same moment whatever their own clock says. It checks every booking (title, not in the past, at most a week ahead, a known length and room, no overlapping meeting in the same room). Times are sent as plain numbers (milliseconds since 1970, UTC) and shown in each person's own time zone. The pop-up's **Join** uses the Walk over autopilot to reach the nearest free chair in the room (`goToRoom` in `game.js`), and the character sits down on arrival. Meetings are kept in memory, so a server restart forgets them (see Known limitations)
+- **Sidebar** (`style.css`, `index.html`, `ui.js`): 60 px narrower (rail 52 px, panel 236 px), a one-line invite row, a Meetings icon (with a green dot while one of your meetings is on), and clicking the icon of the open panel hides the panel
+- `ui.js`: "am I typing?" now covers every text box and dropdown (chat, search, the meeting form), so typing a meeting title doesn't walk you around
+- Tests: new `meetings.test.js` (5 tests), sitting tests in `avatar.test.js` (2) and a seats test in `interactions.test.js`; `npm test` now stops any single test after 3 minutes instead of hanging; 71 tests in total
 
 ### Wave, Walk over and UI polish
 - **Walk over** (`game.js`, `map.js`): click someone → 🚶 Walk over and your character walks there by itself. The route comes from `findPath()` in `map.js`, an **A\* search** over the map's tiles: it tries the most promising tiles first (the ones that look closest to the goal), may step diagonally but never cuts across a wall corner, and gives up if there is no way. The route is re-planned every 0.7 s, because the other person may be moving. Each frame the autopilot just "presses" the arrow keys towards the next tile, so it uses the same movement, walls and network code as you do. It stops within ~1.5 tiles and turns to face them; pressing any movement key cancels it

@@ -12,7 +12,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "carpetPurple": {
    "w": 1,
@@ -23,7 +24,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "carpetGrey": {
    "w": 1,
@@ -34,7 +36,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "carpetBlue": {
    "w": 1,
@@ -45,7 +48,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "tileLilac": {
    "w": 1,
@@ -56,7 +60,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "tileKitchen": {
    "w": 1,
@@ -67,7 +72,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "grassA": {
    "w": 1,
@@ -78,7 +84,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "grassB": {
    "w": 1,
@@ -89,7 +96,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "path": {
    "w": 1,
@@ -100,7 +108,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "wallTop": {
    "w": 1,
@@ -111,7 +120,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "wallHigh": {
    "w": 1,
@@ -122,7 +132,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "wallLow": {
    "w": 1,
@@ -133,7 +144,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "windowHigh": {
    "w": 1,
@@ -144,7 +156,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "windowLow": {
    "w": 1,
@@ -155,7 +168,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "pictureOrange": {
    "w": 1,
@@ -166,7 +180,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "pictureLandscape": {
    "w": 1,
@@ -177,7 +192,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "clock": {
    "w": 1,
@@ -188,7 +204,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "tv": {
    "w": 2,
@@ -200,7 +217,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "whiteboard": {
    "w": 2,
@@ -212,7 +230,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "deskFront": {
    "w": 1,
@@ -223,7 +242,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "deskBack": {
    "w": 1,
@@ -234,7 +254,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "deskFrontDual": {
    "w": 1,
@@ -245,7 +266,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "deskBackDual": {
    "w": 1,
@@ -256,7 +278,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "deskFrontLaptop": {
    "w": 1,
@@ -267,7 +290,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "deskBackLaptop": {
    "w": 1,
@@ -278,7 +302,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "chairFront": {
    "w": 1,
@@ -289,7 +314,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "down"
   },
   "chairBack": {
    "w": 1,
@@ -300,7 +326,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "up"
   },
   "tableL": {
    "w": 1,
@@ -311,7 +338,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "tableM": {
    "w": 1,
@@ -322,7 +350,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "tableR": {
    "w": 1,
@@ -333,7 +362,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "receptionDesk": {
    "w": 3,
@@ -346,7 +376,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "bookshelf": {
    "w": 1,
@@ -357,7 +388,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "whiteboardEasel": {
    "w": 1,
@@ -368,7 +400,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "printer": {
    "w": 1,
@@ -379,7 +412,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "waterCooler": {
    "w": 1,
@@ -390,7 +424,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "lamp": {
    "w": 1,
@@ -401,7 +436,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "sofaDown": {
    "w": 3,
@@ -414,7 +450,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "down"
   },
   "sofaUp": {
    "w": 3,
@@ -427,7 +464,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "up"
   },
   "sofaBlueDown": {
    "w": 3,
@@ -440,7 +478,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "down"
   },
   "armchairDown": {
    "w": 1,
@@ -451,7 +490,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "down"
   },
   "armchairRight": {
    "w": 1,
@@ -462,7 +502,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "right"
   },
   "armchairLeft": {
    "w": 1,
@@ -473,7 +514,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "left"
   },
   "coffeeTable": {
    "w": 3,
@@ -486,7 +528,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "roundTable": {
    "w": 1,
@@ -497,7 +540,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "stool": {
    "w": 1,
@@ -508,7 +552,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "auto"
   },
   "pingPong": {
    "w": 3,
@@ -526,7 +571,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "counter": {
    "w": 1,
@@ -537,7 +583,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "counterSink": {
    "w": 1,
@@ -548,7 +595,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "counterCoffee": {
    "w": 1,
@@ -559,7 +607,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "counterFruit": {
    "w": 1,
@@ -570,7 +619,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "fridge": {
    "w": 1,
@@ -584,7 +634,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "plant": {
    "w": 1,
@@ -595,7 +646,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "plantTall": {
    "w": 1,
@@ -609,7 +661,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 1
+   "aboveRows": 1,
+   "seat": null
   },
   "flowerPot": {
    "w": 1,
@@ -620,7 +673,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "treeRound": {
    "w": 2,
@@ -636,7 +690,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 1
+   "aboveRows": 1,
+   "seat": null
   },
   "treePink": {
    "w": 2,
@@ -652,7 +707,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 1
+   "aboveRows": 1,
+   "seat": null
   },
   "pine": {
    "w": 1,
@@ -666,7 +722,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 1
+   "aboveRows": 1,
+   "seat": null
   },
   "bush": {
    "w": 1,
@@ -677,7 +734,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "flowers": {
    "w": 1,
@@ -688,7 +746,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "pond": {
    "w": 3,
@@ -706,7 +765,8 @@
     ]
    ],
    "walkable": false,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": null
   },
   "bench": {
    "w": 2,
@@ -718,7 +778,8 @@
     ]
    ],
    "walkable": true,
-   "aboveRows": 0
+   "aboveRows": 0,
+   "seat": "down"
   }
  }
 }

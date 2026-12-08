@@ -12,12 +12,13 @@
 //                          id (short code like "m") and private (true = its own call)
 //   Object layer  Spawn  → rectangle where new people appear
 // Anything on the Walls or Furniture layer is solid, except tiles marked "walkable" (chairs).
+// Tiles with a "seat" property are places to sit; its value is the way you face when sitting.
 
 const MAP_TILE_SIZE = 32;   // one tile on screen = 32px (the art is 16px, drawn at 2x)
 const MAP_SCALE = 2;
 
 // Filled in by loadOfficeMap()
-let OFFICE = null;          // { width, height, solid: bool[], zones: [...], spawn: {...} }
+let OFFICE = null;          // { width, height, solid: bool[], seats: Map, zones: [...], spawn: {...} }
 const ZONE_NAMES = {};      // { m: "Meeting Room", lounge: "Lounge", ... }
 const PRIVATE_ROOMS = [];   // ["m"]: zones marked private in the map
 
@@ -34,11 +35,14 @@ function loadOfficeMap(tmj) {
   const height = tmj.height;
   const layer = (name) => tmj.layers.find((l) => l.name === name);
 
-  // Which tile ids (gids) are marked walkable in the tilesets?
+  // Which tile ids (gids) are marked walkable in the tilesets? And which ones are seats?
   const walkable = new Set();
+  const seatDir = new Map(); // gid → "down" | "up" | "left" | "right" | "auto"
   for (const ts of tmj.tilesets) {
     for (const t of ts.tiles || []) {
-      if (readProps(t).walkable) walkable.add(ts.firstgid + t.id);
+      const props = readProps(t);
+      if (props.walkable) walkable.add(ts.firstgid + t.id);
+      if (props.seat) seatDir.set(ts.firstgid + t.id, props.seat);
     }
   }
 
@@ -49,6 +53,21 @@ function loadOfficeMap(tmj) {
       if (gid !== 0 && !walkable.has(gid)) solid[i] = true;
     });
   }
+
+  // Seats: tile index → the way you face. "auto" seats (stools) face the furniture next to them.
+  const furniture = layer("Furniture").data;
+  const isTable = (c, r) =>
+    c >= 0 && r >= 0 && c < width && r < height && furniture[r * width + c] !== 0 && !walkable.has(furniture[r * width + c]);
+  const seats = new Map();
+  furniture.forEach((gid, i) => {
+    let dir = seatDir.get(gid);
+    if (!dir) return;
+    if (dir === "auto") {
+      const c = i % width, r = Math.floor(i / width);
+      dir = isTable(c + 1, r) ? "right" : isTable(c - 1, r) ? "left" : isTable(c, r - 1) ? "up" : "down";
+    }
+    seats.set(i, dir);
+  });
 
   // Zones: convert from Tiled's 16px pixels to our 32px world pixels
   const toWorld = (o) => ({
@@ -67,7 +86,7 @@ function loadOfficeMap(tmj) {
     if (z.private) PRIVATE_ROOMS.push(z.id);
   }
 
-  OFFICE = { width, height, solid, zones, spawn: toWorld(layer("Spawn").objects[0]) };
+  OFFICE = { width, height, solid, seats, zones, spawn: toWorld(layer("Spawn").objects[0]) };
   return OFFICE;
 }
 
@@ -86,6 +105,23 @@ function privateRoomAt(x, y) {
 function isWalkableTile(col, row) {
   if (col < 0 || row < 0 || col >= OFFICE.width || row >= OFFICE.height) return false;
   return !OFFICE.solid[row * OFFICE.width + col];
+}
+
+// Is there a seat on this tile? Returns the way you face sitting on it ("down", "left", ...) or null
+function seatAt(col, row) {
+  if (col < 0 || row < 0 || col >= OFFICE.width || row >= OFFICE.height) return null;
+  return OFFICE.seats.get(row * OFFICE.width + col) || null;
+}
+
+// Every seat inside a zone, e.g. seatsIn("m") → [[col, row], ...] (the chairs in the Meeting Room)
+function seatsIn(zoneId) {
+  const out = [];
+  for (const i of OFFICE.seats.keys()) {
+    const col = i % OFFICE.width, row = Math.floor(i / OFFICE.width);
+    const x = col * MAP_TILE_SIZE + MAP_TILE_SIZE / 2, y = row * MAP_TILE_SIZE + MAP_TILE_SIZE / 2;
+    if (zoneAt(x, y)?.id === zoneId) out.push([col, row]);
+  }
+  return out;
 }
 
 // A random free spot inside the Spawn rectangle (centre of a tile)
@@ -153,6 +189,6 @@ function findPath(fromCol, fromRow, toCol, toRow, maxSteps = 4000) {
 if (typeof module !== "undefined") {
   module.exports = {
     MAP_TILE_SIZE, MAP_SCALE, ZONE_NAMES, PRIVATE_ROOMS,
-    loadOfficeMap, zoneAt, privateRoomAt, isWalkableTile, randomSpawn, findPath,
+    loadOfficeMap, zoneAt, privateRoomAt, isWalkableTile, seatAt, seatsIn, randomSpawn, findPath,
   };
 }

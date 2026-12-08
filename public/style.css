@@ -8,7 +8,7 @@ body {
 
 /* The sidebar takes the left edge; the game fills the rest.
    --sidebar-w changes when you hide the panel (body.panel-collapsed). */
-:root { --rail-w: 60px; --panel-w: 280px; --sidebar-w: calc(var(--rail-w) + var(--panel-w) + 12px); }
+:root { --rail-w: 52px; --panel-w: 236px; --sidebar-w: calc(var(--rail-w) + var(--panel-w) + 8px); }
 body.panel-collapsed { --sidebar-w: var(--rail-w); }
 body:not(.in-office) { --sidebar-w: 0px; }
 
@@ -135,7 +135,7 @@ body:not(.in-office) { --sidebar-w: 0px; }
   padding: 12px 0;
 }
 #rail-logo {
-  width: 38px; height: 38px;
+  width: 34px; height: 34px;
   border-radius: 10px;
   background: #1f2330; color: #fff;
   display: flex; align-items: center; justify-content: center;
@@ -144,13 +144,13 @@ body:not(.in-office) { --sidebar-w: 0px; }
 }
 .rail-btn {
   position: relative;
-  width: 40px; height: 40px;
+  width: 38px; height: 38px;
   border: none; border-radius: 10px;
   background: transparent;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
-.rail-btn svg { width: 22px; height: 22px; fill: none; stroke: #3b4152; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.rail-btn svg { width: 21px; height: 21px; fill: none; stroke: #3b4152; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .rail-btn:hover { background: #e0e3ea; }
 .rail-btn.active { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .rail-spacer { flex: 1; }
@@ -165,33 +165,98 @@ body:not(.in-office) { --sidebar-w: 0px; }
 /* The white panel next to the icon bar */
 #panel {
   width: var(--panel-w);
-  margin: 10px 12px 10px 0;
+  margin: 8px 8px 8px 0;
   background: #fff;
   border-radius: 14px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   overflow: hidden;
 }
 body.panel-collapsed #panel { display: none; }
-.panel-page { height: 100%; display: flex; flex-direction: column; padding: 16px 14px; gap: 12px; }
-.panel-header h2 { font-size: 18px; font-weight: 700; }
+.panel-page { height: 100%; display: flex; flex-direction: column; padding: 14px 12px; gap: 10px; }
+.panel-header h2 { font-size: 16px; font-weight: 700; }
 
-/* Invite card */
+/* Invite: one compact row */
 #invite-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: #eef0fd;
   border: 1px solid #dde1fb;
-  border-radius: 12px;
-  padding: 14px;
+  border-radius: 10px;
+  padding: 8px 8px 8px 12px;
+  font-size: 13px; font-weight: 600;
 }
-#invite-card h3 { font-size: 14px; margin-bottom: 4px; }
-#invite-card p { font-size: 12px; color: #5c6272; margin-bottom: 12px; }
 #invite-btn {
-  width: 100%;
+  flex-shrink: 0; max-width: 60%;
+  overflow-wrap: anywhere; /* if copying fails it shows the link itself */
   background: #3d4ad9; color: #fff;
-  border: none; border-radius: 8px;
-  padding: 9px; font-size: 13px; font-weight: 600;
+  border: none; border-radius: 7px;
+  padding: 6px 10px; font-size: 12px; font-weight: 600;
   cursor: pointer;
 }
 #invite-btn:hover { background: #3340c4; }
+
+/* A small green dot on a rail icon (e.g. a meeting is on now) */
+.rail-dot { min-width: 10px; width: 10px; height: 10px; padding: 0; background: #2ecc71; border: 2px solid #eceef3; }
+
+/* ---------- Meetings panel ---------- */
+#meetings-panel { overflow-y: auto; }
+#new-meeting-btn, #meeting-save-btn, .meeting-actions .primary, .meeting-popup .primary {
+  background: #3d4ad9; color: #fff;
+  border: none; border-radius: 8px;
+  padding: 8px 12px; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+}
+#new-meeting-btn:hover, #meeting-save-btn:hover, .primary:hover { background: #3340c4; }
+.secondary {
+  background: #f2f3f6; color: #3b4152;
+  border: none; border-radius: 8px;
+  padding: 8px 12px; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+}
+.secondary:hover { background: #e4e6ec; }
+
+#meeting-form { display: flex; flex-direction: column; gap: 10px; background: #f7f8fa; border-radius: 10px; padding: 10px; }
+#meeting-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #5c6272; }
+#meeting-form input[type="text"], #meeting-form input[type="datetime-local"], #meeting-form select {
+  width: 100%; min-width: 0;
+  background: #fff;
+  border: 1px solid #dfe2e8; border-radius: 7px;
+  padding: 7px 8px; font-size: 13px; color: #1f2330; font-family: inherit;
+}
+#meeting-form .form-row { display: flex; gap: 8px; }
+#meeting-form .form-row > * { flex: 1; min-width: 0; }
+#meeting-form fieldset { border: none; display: flex; flex-direction: column; gap: 6px; }
+#meeting-form legend { font-size: 12px; font-weight: 600; color: #5c6272; margin-bottom: 4px; }
+#meeting-form label.check { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; color: #1f2330; font-size: 13px; }
+#meeting-people { display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow-y: auto; font-size: 12px; color: #5c6272; }
+.form-error { color: #d13c3c; font-size: 12px; min-height: 0; }
+.form-error:empty { display: none; }
+
+#meeting-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+#meeting-list .empty { font-size: 13px; color: #8a90a0; }
+.meeting { border: 1px solid #e6e8ee; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 3px; }
+.meeting.live { border-color: #9be3b7; background: #f1fbf5; }
+.meeting-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
+.meeting-top strong { overflow-wrap: anywhere; }
+.live-badge { background: #2ecc71; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; flex-shrink: 0; }
+.meeting-info { font-size: 12px; color: #5c6272; overflow-wrap: anywhere; }
+.meeting-actions { display: flex; gap: 6px; margin-top: 6px; }
+.meeting-actions button { padding: 6px 10px; font-size: 12px; }
+
+/* The pop-up when a meeting starts */
+.meeting-popup {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 12px;
+  background: #fff; color: #1f2330;
+  border-radius: 14px;
+  padding: 12px 12px 12px 14px;
+  box-shadow: 0 8px 30px rgba(20, 24, 40, 0.25);
+  min-width: 340px;
+  animation: toast-in 0.2s ease-out;
+}
+.popup-icon { font-size: 24px; }
+.popup-text { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.popup-text strong { font-size: 14px; }
+.popup-text span { font-size: 12px; color: #5c6272; }
 
 #people-search {
   width: 100%;

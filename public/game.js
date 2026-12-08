@@ -9,6 +9,7 @@ const WALK_FRAME_MS = 130;  // how long each walking frame shows
 const WALK_CYCLE = [1, 0, 2, 0]; // step, stand, other step, stand
 const ARRIVE_DISTANCE = 48; // "Walk over" stops this close to the person (well inside call range)
 const REPLAN_MS = 700;      // "Walk over" re-plans the route this often (the person may be moving)
+const SIT_DELAY_MS = 300;   // stand still on a chair/sofa this long and you sit down
 
 let playerName = "";
 
@@ -95,6 +96,7 @@ class OfficeScene extends Phaser.Scene {
   connect() {
     this.socket = io();
     this.ui = initUI(this.socket, this);
+    this.schedule = initSchedule(this.socket, this); // scheduled meetings (schedule.js)
     this.video = initVideo(this.socket, this);
 
     // Ask for camera/mic first, so our first video call already includes them
@@ -269,14 +271,49 @@ class OfficeScene extends Phaser.Scene {
     return key;
   }
 
-  // Face the way you're going, and step through the walking frames while moving
+  // Face the way you're going, and step through the walking frames while moving.
+  // Standing still in the middle of a seat = sitting, facing the way the seat faces.
   animate(player, dx, dy, moving, delta) {
+    const sitDir = moving ? null : this.seatUnder(player);
+    if (sitDir) {
+      player.dir = sitDir;
+      player.walkTime = 0;
+      player.char.setFrame(`${sitDir}-${AVATAR.SIT}`);
+      return;
+    }
     if (dx !== 0 || dy !== 0) {
       player.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down";
     }
     player.walkTime = moving ? player.walkTime + delta : 0;
     const frame = moving ? WALK_CYCLE[Math.floor(player.walkTime / WALK_FRAME_MS) % WALK_CYCLE.length] : 0;
     player.char.setFrame(`${player.dir}-${frame}`);
+  }
+
+  // Is this player sitting? Yes if they're in the middle (±3px) of a seat tile.
+  // Returns the way the seat faces ("down", "left", ...) or null.
+  // Everyone works this out from positions alone, so sitting needs no extra network messages.
+  seatUnder(player) {
+    const { x, y } = player.sprite;
+    const col = Math.floor(x / TILE), row = Math.floor(y / TILE);
+    const dir = seatAt(col, row); // from map.js
+    if (!dir) return null;
+    const centred = Math.abs(x - (col + 0.5) * TILE) <= 3 && Math.abs(y - (row + 0.5) * TILE) <= 3;
+    return centred ? dir : null;
+  }
+
+  // We've stood still on a seat for a moment: slide into the middle of it (which makes us sit)
+  settleIntoSeat(delta) {
+    const me = this.me;
+    me.stillTime = (me.stillTime || 0) + delta;
+    const { x, y } = me.sprite;
+    const col = Math.floor(x / TILE), row = Math.floor(y / TILE);
+    if (me.stillTime < SIT_DELAY_MS || !seatAt(col, row)) return;
+    const cx = (col + 0.5) * TILE, cy = (row + 0.5) * TILE;
+    if (x === cx && y === cy) return; // already sitting
+    const close = Math.abs(cx - x) < 0.5 && Math.abs(cy - y) < 0.5;
+    const nx = close ? cx : Phaser.Math.Linear(x, cx, 0.3);
+    const ny = close ? cy : Phaser.Math.Linear(y, cy, 0.3);
+    me.sprite.body.reset(nx, ny);
   }
 
   // Keep the character, name, dot and chat bubble on the body
@@ -346,6 +383,8 @@ class OfficeScene extends Phaser.Scene {
     }
 
     me.sprite.setVelocity(velocity.x, velocity.y);
+    if (dx === 0 && dy === 0) this.settleIntoSeat(delta);
+    else me.stillTime = 0;
 
     // Walking animation: face the keys you press; step only if you actually moved
     // (walking into a wall = facing it, standing still)
@@ -389,6 +428,30 @@ class OfficeScene extends Phaser.Scene {
     this.autoWalk = { id, path: [], plannedAt: -Infinity };
   }
 
+  // Walk to a tile (e.g. a free chair) instead of a person. "name" is for the "can't get there" message.
+  walkToTile(col, row, name) {
+    this.autoWalk = { tile: [col, row], name, path: [], plannedAt: -Infinity };
+  }
+
+  // Go to a room and sit on the nearest free chair in it (used by "Join" on a meeting)
+  goToRoom(roomId) {
+    const me = this.me;
+    if (!me) return;
+    if (zoneAt(me.sprite.x, me.sprite.y)?.id === roomId && this.seatUnder(me)) return; // already seated there
+    const tileOf = (p) => `${Math.floor(p.targetX / TILE)},${Math.floor(p.targetY / TILE)}`;
+    const taken = new Set(Object.values(this.players).filter((p) => p !== me).map(tileOf));
+    const free = seatsIn(roomId).filter(([c, r]) => !taken.has(`${c},${r}`));
+    const dist = ([c, r]) => Math.hypot((c + 0.5) * TILE - me.sprite.x, (r + 0.5) * TILE - me.sprite.y);
+    free.sort((a, b) => dist(a) - dist(b));
+    const seat = free[0];
+    const roomName = ZONE_NAMES[roomId] || "the room";
+    if (!seat) {
+      this.ui.toast(`No free seats in ${roomName}`);
+      return;
+    }
+    this.walkToTile(seat[0], seat[1], roomName);
+  }
+
   stopWalking() {
     this.autoWalk = null;
   }
@@ -397,28 +460,41 @@ class OfficeScene extends Phaser.Scene {
   autoWalkStep(time) {
     const me = this.me.sprite;
     const walk = this.autoWalk;
-    const target = this.players[walk.id];
-    if (!target) {
+
+    // Where are we going? A person (who may move) or a fixed tile
+    let goalX, goalY, goalName;
+    if (walk.tile) {
+      goalX = (walk.tile[0] + 0.5) * TILE;
+      goalY = (walk.tile[1] + 0.5) * TILE;
+      goalName = walk.name;
+    } else {
+      const target = this.players[walk.id];
+      if (!target) {
+        this.stopWalking();
+        return [0, 0];
+      }
+      goalX = target.targetX;
+      goalY = target.targetY;
+      goalName = target.name;
+    }
+    const toX = goalX - me.x, toY = goalY - me.y;
+
+    // Arrived? At a person: stop next to them and turn to face them. At a tile: stop on it
+    // (if it's a seat, settleIntoSeat() then sits us down).
+    if (walk.tile ? Math.hypot(toX, toY) < 4 : Math.hypot(toX, toY) <= ARRIVE_DISTANCE) {
       this.stopWalking();
+      if (!walk.tile) this.me.dir = Math.abs(toX) > Math.abs(toY) ? (toX < 0 ? "left" : "right") : toY < 0 ? "up" : "down";
       return [0, 0];
     }
 
-    // Close enough: stop and turn to face them
-    const toX = target.targetX - me.x, toY = target.targetY - me.y;
-    if (Math.hypot(toX, toY) <= ARRIVE_DISTANCE) {
-      this.stopWalking();
-      this.me.dir = Math.abs(toX) > Math.abs(toY) ? (toX < 0 ? "left" : "right") : toY < 0 ? "up" : "down";
-      return [0, 0];
-    }
-
-    // (Re-)plan the route from the tile we're on to the tile they're on
+    // (Re-)plan the route from the tile we're on to the goal's tile
     if (time - walk.plannedAt > REPLAN_MS || walk.path.length === 0) {
       const tile = (v) => Math.floor(v / TILE);
-      const path = findPath(tile(me.x), tile(me.y), tile(target.targetX), tile(target.targetY));
+      const path = findPath(tile(me.x), tile(me.y), tile(goalX), tile(goalY));
       walk.plannedAt = time;
       if (!path) {
         this.stopWalking();
-        this.ui.toast(`Can't find a way to ${target.name}`);
+        this.ui.toast(`Can't find a way to ${goalName}`);
         return [0, 0];
       }
       walk.path = path;
