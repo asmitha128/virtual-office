@@ -1,14 +1,36 @@
-// ui.js — the chat panel (group chat + private chats), status picker, and the
-// menu that pops up when you click someone. These are normal HTML elements
-// sitting on top of the game canvas, not part of Phaser.
+// ui.js — the sidebar (People list, invite link, Chat with group + private chats),
+// the status picker, and the menu that pops up when you click someone.
+// These are normal HTML elements next to / on top of the game canvas, not part of Phaser.
 
 // Status dot colours (used by game.js for the dot next to each name)
 const STATUS_COLORS = { available: 0x2ecc71, busy: 0xe74c3c, away: 0xf1c40f };
 const STATUS_LABELS = { available: "🟢 Available", busy: "🔴 Busy", away: "🟡 Away" };
+const STATUS_WORDS = { available: "Available", busy: "Busy", away: "Away" };
 
 // Phaser stores colours as numbers (0xe63946); CSS wants text ("#e63946")
 function toCssColor(num) {
   return "#" + num.toString(16).padStart(6, "0");
+}
+
+// A small round picture of someone's character (head and shoulders), for the sidebar and menus
+const faceCache = {};
+function faceIcon(look, color) {
+  const el = document.createElement("div");
+  el.className = "avatar";
+  el.style.backgroundColor = toCssColor(color ?? 0x888888);
+  if (look) {
+    const key = lookKey(look);
+    if (!faceCache[key]) {
+      // Draw the standing, facing-down frame and keep it as an image
+      const frame = document.createElement("canvas");
+      frame.width = AVATAR.W;
+      frame.height = AVATAR.H;
+      frame.getContext("2d").drawImage(makeAvatarSheet(look), 0, 0, AVATAR.W, AVATAR.H, 0, 0, AVATAR.W, AVATAR.H);
+      faceCache[key] = frame.toDataURL();
+    }
+    el.style.backgroundImage = `url(${faceCache[key]})`;
+  }
+  return el;
 }
 
 function initUI(socket, scene) {
@@ -18,8 +40,47 @@ function initUI(socket, scene) {
   const input = document.getElementById("chat-input");
   const statusSelect = document.getElementById("status-select");
   const menu = document.getElementById("player-menu");
+  const search = document.getElementById("people-search");
+  const peopleList = document.getElementById("people-list");
+  const chatUnread = document.getElementById("chat-unread");
 
-  document.getElementById("chat").classList.remove("hidden");
+  // ================= Sidebar: which panel is showing =================
+  let panel = "people";
+
+  function showPanel(name) {
+    panel = name;
+    document.body.classList.remove("panel-collapsed");
+    for (const page of document.querySelectorAll(".panel-page")) {
+      page.classList.toggle("hidden", page.id !== (name === "chat" ? "chat" : "people-panel"));
+    }
+    for (const btn of document.querySelectorAll(".rail-btn[data-panel]")) {
+      btn.classList.toggle("active", btn.dataset.panel === name);
+    }
+    if (name === "chat") switchTo(active); // marks the open conversation as read
+    scene.scale.refresh(); // the game area changed size
+  }
+  const chatVisible = () => panel === "chat" && !document.body.classList.contains("panel-collapsed");
+
+  for (const btn of document.querySelectorAll(".rail-btn[data-panel]")) {
+    btn.addEventListener("click", () => showPanel(btn.dataset.panel));
+  }
+  document.getElementById("collapse-btn").addEventListener("click", () => {
+    document.body.classList.toggle("panel-collapsed");
+    scene.scale.refresh();
+  });
+
+  // Invite: copy this office's address, so you can paste it to your team
+  const inviteBtn = document.getElementById("invite-btn");
+  inviteBtn.addEventListener("click", async () => {
+    const link = location.origin + "/";
+    try {
+      await navigator.clipboard.writeText(link);
+      inviteBtn.textContent = "Link copied ✓";
+    } catch {
+      inviteBtn.textContent = link; // clipboard not allowed: show the link to copy by hand
+    }
+    setTimeout(() => (inviteBtn.textContent = "Copy invite link"), 2500);
+  });
 
   // ================= Conversations (tabs) =================
   // Key "all" = group chat with everyone. Any other key = the other person's id.
@@ -86,6 +147,10 @@ function initUI(socket, scene) {
   function updateBadge(c) {
     c.badge.textContent = c.unread;
     c.badge.classList.toggle("hidden", c.unread === 0);
+    // The red number on the chat icon = unread messages in all conversations
+    const total = Object.values(conversations).reduce((sum, x) => sum + x.unread, 0);
+    chatUnread.textContent = total;
+    chatUnread.classList.toggle("hidden", total === 0);
   }
 
   // Start a private chat with someone (from the avatar menu or by clicking a name)
@@ -94,11 +159,54 @@ function initUI(socket, scene) {
     if (!player || id === scene.selfId) return;
     ensureConversation(id, player.name);
     switchTo(id);
+    showPanel("chat");
     input.focus();
   }
 
   ensureConversation("all");
   switchTo("all");
+
+  // ================= People list =================
+  let lastPeopleKey = "";
+
+  // Rebuild the list (only if something changed: names, statuses, rooms or the search)
+  function refreshPeople() {
+    const query = search.value.trim().toLowerCase();
+    const people = Object.values(scene.players)
+      .filter((p) => p.name.toLowerCase().includes(query))
+      .sort((a, b) => (a.id === scene.selfId ? -1 : b.id === scene.selfId ? 1 : a.name.localeCompare(b.name)));
+    const where = (p) => zoneAt(p.id === scene.selfId ? p.sprite.x : p.targetX, p.id === scene.selfId ? p.sprite.y : p.targetY)?.name ?? "";
+    const key = query + "|" + people.map((p) => `${p.id}:${p.status}:${where(p)}`).join(",");
+    if (key === lastPeopleKey) return;
+    lastPeopleKey = key;
+
+    peopleList.replaceChildren(...people.map((p) => {
+      const isMe = p.id === scene.selfId;
+      const item = document.createElement("li");
+      item.className = "person" + (isMe ? " me" : "");
+
+      const avatar = faceIcon(p.look, p.color);
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = toCssColor(STATUS_COLORS[p.status] ?? STATUS_COLORS.available);
+      avatar.append(dot);
+
+      const text = document.createElement("div");
+      const name = document.createElement("div");
+      name.className = "person-name";
+      name.textContent = isMe ? `${p.name} (you)` : p.name;
+      const sub = document.createElement("div");
+      sub.className = "person-where";
+      sub.textContent = [STATUS_WORDS[p.status], where(p)].filter(Boolean).join(" · ");
+      text.append(name, sub);
+
+      item.append(avatar, text);
+      if (!isMe) item.addEventListener("click", (e) => openPlayerMenu(scene.players[p.id], e));
+      return item;
+    }));
+  }
+  search.addEventListener("input", refreshPeople);
+  setInterval(refreshPeople, 1000); // people walk between rooms
 
   // ================= Showing messages =================
   function append(convoId, row, countUnread = true) {
@@ -107,7 +215,7 @@ function initUI(socket, scene) {
     c.log.appendChild(row);
     while (c.log.children.length > 100) c.log.firstChild.remove(); // keep it light
     c.log.scrollTop = c.log.scrollHeight;                           // scroll to newest
-    if (convoId !== active && countUnread) {
+    if ((convoId !== active || !chatVisible()) && countUnread) {
       c.unread++;
       updateBadge(c);
     }
@@ -154,18 +262,21 @@ function initUI(socket, scene) {
 
   // Enter = start typing, Escape = stop typing / close menu
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && document.activeElement !== input) {
+    if (e.key === "Enter" && document.activeElement !== input && document.activeElement !== search) {
       e.preventDefault();
+      showPanel("chat");
       input.focus();
     } else if (e.key === "Escape") {
-      if (document.activeElement === input) input.blur();
+      if (document.activeElement === input || document.activeElement === search) document.activeElement.blur();
       closeMenu();
     }
   });
 
   // While typing, forget which movement keys were held, so you don't keep walking
-  input.addEventListener("focus", () => scene.input.keyboard.resetKeys());
-  input.addEventListener("blur", () => scene.input.keyboard.resetKeys());
+  for (const box of [input, search]) {
+    box.addEventListener("focus", () => scene.input.keyboard.resetKeys());
+    box.addEventListener("blur", () => scene.input.keyboard.resetKeys());
+  }
 
   // ================= Status =================
   statusSelect.addEventListener("change", () => {
@@ -180,24 +291,65 @@ function initUI(socket, scene) {
     menuOpenEvent = event;
     menu.replaceChildren();
 
+    // Header: their character's face, name, status and where they are
+    const header = document.createElement("div");
+    header.className = "menu-header";
+    const face = faceIcon(player.look, player.color);
+    const text = document.createElement("div");
     const title = document.createElement("div");
     title.className = "menu-title";
     title.textContent = player.name;
     const status = document.createElement("div");
     status.className = "menu-status";
-    status.textContent = STATUS_LABELS[player.status] ?? "";
-    const messageBtn = document.createElement("button");
-    messageBtn.textContent = "💬 Message";
-    messageBtn.addEventListener("click", () => {
-      closeMenu();
-      openDirectChat(player.id);
-    });
-    menu.append(title, status, messageBtn);
+    const where = zoneAt(player.targetX, player.targetY)?.name;
+    status.textContent = [STATUS_LABELS[player.status], where].filter(Boolean).join(" · ");
+    text.append(title, status);
+    header.append(face, text);
+
+    const button = (label, onClick) => {
+      const btn = document.createElement("button");
+      btn.textContent = label;
+      btn.addEventListener("click", () => {
+        closeMenu();
+        onClick();
+      });
+      return btn;
+    };
+    menu.append(
+      header,
+      button("💬 Message", () => openDirectChat(player.id)),
+      button("👋 Wave", () => {
+        socket.emit("wave", player.id);
+        toast(`You waved at ${player.name}`);
+      }),
+      button("🚶 Walk over", () => scene.walkTo(player.id))
+    );
 
     // Show it next to the mouse, but never off the edge of the screen
     menu.classList.remove("hidden");
     menu.style.left = Math.min(event.clientX + 10, window.innerWidth - menu.offsetWidth - 10) + "px";
     menu.style.top = Math.min(event.clientY + 10, window.innerHeight - menu.offsetHeight - 10) + "px";
+  }
+
+  // ================= Notifications (top of the screen, disappear by themselves) =================
+  const toasts = document.getElementById("toasts");
+  function toast(text, { action, onAction } = {}) {
+    const el = document.createElement("div");
+    el.className = "toast";
+    const span = document.createElement("span");
+    span.textContent = text;
+    el.append(span);
+    if (action) {
+      const btn = document.createElement("button");
+      btn.textContent = action;
+      btn.addEventListener("click", () => {
+        el.remove();
+        onAction();
+      });
+      el.append(btn);
+    }
+    toasts.append(el);
+    setTimeout(() => el.remove(), action ? 8000 : 3000);
   }
 
   function closeMenu() {
@@ -213,6 +365,8 @@ function initUI(socket, scene) {
   // ================= What game.js can call =================
   return {
     openPlayerMenu,
+    refreshPeople,
+    toast,
 
     addMessage(msg) {
       append("all", messageRow(msg.name, msg.color, msg.text, msg.id));
@@ -252,7 +406,7 @@ function initUI(socket, scene) {
 
     // True while the keyboard belongs to the chat box or status picker, not the game
     isTyping() {
-      return document.activeElement === input || document.activeElement === statusSelect;
+      return [input, statusSelect, search].includes(document.activeElement);
     },
   };
 }

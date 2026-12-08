@@ -18,8 +18,8 @@ const MAP_SCALE = 2;
 
 // Filled in by loadOfficeMap()
 let OFFICE = null;          // { width, height, solid: bool[], zones: [...], spawn: {...} }
-const ZONE_NAMES = {};      // { m: "Meeting Room", h: "Huddle Room", ... }
-const PRIVATE_ROOMS = [];   // ["m", "h"]
+const ZONE_NAMES = {};      // { m: "Meeting Room", lounge: "Lounge", ... }
+const PRIVATE_ROOMS = [];   // ["m"]: zones marked private in the map
 
 // Read a Tiled object's custom properties into a plain object: [{name, value}] → {name: value}
 function readProps(obj) {
@@ -76,7 +76,7 @@ function zoneAt(x, y) {
   return OFFICE.zones.find((z) => x >= z.x && x < z.x + z.width && y >= z.y && y < z.y + z.height) || null;
 }
 
-// Which private room is this position in? Returns "m", "h", or null (not in a room).
+// Which private room is this position in? Returns its id (e.g. "m"), or null (not in a room).
 function privateRoomAt(x, y) {
   const zone = zoneAt(x, y);
   return zone && zone.private ? zone.id : null;
@@ -101,10 +101,58 @@ function randomSpawn() {
   return { x: s.x + MAP_TILE_SIZE / 2, y: s.y + MAP_TILE_SIZE / 2 };
 }
 
+// Shortest walkable route between two tiles, using the A* ("A-star") algorithm.
+// Returns a list of [col, row] tiles to walk through (not including the start), ending at
+// the goal, or null if there's no way there. Moves can be diagonal, but never cut a corner
+// (a diagonal step needs both tiles beside it to be free, or you'd clip the wall).
+function findPath(fromCol, fromRow, toCol, toRow, maxSteps = 4000) {
+  if (!isWalkableTile(toCol, toRow)) return null;
+  const W = OFFICE.width;
+  const key = (c, r) => r * W + c;
+  const goal = key(toCol, toRow);
+  // Straight-line-ish distance left (exact if nothing is in the way): the "guess" part of A*
+  const guess = (c, r) => {
+    const dx = Math.abs(c - toCol), dy = Math.abs(r - toRow);
+    return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+  };
+
+  const cost = new Map([[key(fromCol, fromRow), 0]]); // cheapest known cost to reach each tile
+  const cameFrom = new Map();
+  const open = [{ c: fromCol, r: fromRow, f: guess(fromCol, fromRow) }]; // tiles still to explore
+
+  for (let steps = 0; open.length && steps < maxSteps; steps++) {
+    // Explore the most promising tile next (smallest cost so far + guess)
+    let best = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i;
+    const { c, r } = open.splice(best, 1)[0];
+    const here = key(c, r);
+
+    if (here === goal) {
+      const path = [];
+      for (let k = goal; cameFrom.has(k); k = cameFrom.get(k)) path.unshift([k % W, Math.floor(k / W)]);
+      return path;
+    }
+
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nc = c + dc, nr = r + dr;
+      if (!isWalkableTile(nc, nr)) continue;
+      if (dc && dr && (!isWalkableTile(c + dc, r) || !isWalkableTile(c, r + dr))) continue; // no corner cutting
+      const next = key(nc, nr);
+      const newCost = cost.get(here) + (dc && dr ? Math.SQRT2 : 1);
+      if (newCost < (cost.get(next) ?? Infinity)) {
+        cost.set(next, newCost);
+        cameFrom.set(next, here);
+        open.push({ c: nc, r: nr, f: newCost + guess(nc, nr) });
+      }
+    }
+  }
+  return null;
+}
+
 // Let the Node server use this same file (in the browser, "module" doesn't exist, so this is skipped)
 if (typeof module !== "undefined") {
   module.exports = {
     MAP_TILE_SIZE, MAP_SCALE, ZONE_NAMES, PRIVATE_ROOMS,
-    loadOfficeMap, zoneAt, privateRoomAt, isWalkableTile, randomSpawn,
+    loadOfficeMap, zoneAt, privateRoomAt, isWalkableTile, randomSpawn, findPath,
   };
 }

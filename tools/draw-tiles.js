@@ -213,59 +213,62 @@ obj("whiteboard", 2, 1, (g) => {
 
 // ===================== OFFICE FURNITURE =====================
 // Desk islands: the upper desk's person sits above it (we see the BACK of their monitor),
-// the lower desk's person sits below it (we see the screen). Pushed together they make an island.
+// the lower desk's person sits below it (we see the screen). Pushed together, the two monitors
+// stand back to back in the middle of the island. Each seat gets the same kind of computer on
+// both sides ("", "Dual" or "Laptop"), centred, with the keyboard right in front of the person.
 function screenLines(g, x, y, w, h, seed) {
   const r = rng(seed);
-  for (let j = 0; j < h; j += 2) g.hline(x, y + j, 2 + Math.floor(r() * (w - 2)), [C.screen2, C.screen3, C.screen2][j % 3]);
+  for (let j = 0; j < h; j += 2) g.hline(x, y + j, 2 + Math.floor(r() * (w - 2)), [C.screen2, C.screen3, C.screen2][(j / 2) % 3]);
 }
-const deskTop = (g, h) => { g.rect(0, 0, 16, h, C.desk); };
-function deskItem(g, kind, x, y) {
-  if (kind === "mug") { g.box(x, y, 3, 3, C.white, "#9aa1ad"); g.px(x + 1, y + 1, C.trunk); }
-  if (kind === "plant") { g.rect(x, y + 2, 3, 2, C.pot2); g.ellipse(x + 1.5, y + 1, 2, 1.6, C.leaf2); }
-  if (kind === "papers") { g.box(x, y, 4, 3, C.white, C.deskEdge); g.hline(x + 1, y + 1, 2, C.key); }
-}
-[["", 1], ["Dual", 2], ["Laptop", 3]].forEach(([variant, seed]) => {
+for (const [variant, seed] of [["", 1], ["Dual", 2], ["Laptop", 3]]) {
+  // Lower desk: person sits below, facing up, sees the screen
   obj("deskFront" + variant, 1, 1, (g) => {
-    deskTop(g, 12);
+    g.rect(0, 0, 16, 12, C.desk);
     g.rect(0, 12, 16, 2, C.deskEdge);
     g.vline(1, 14, 2, C.deskLeg); g.vline(14, 14, 2, C.deskLeg);
     if (variant === "") {
-      g.box(3, 0, 10, 8, C.screen, C.mon); screenLines(g, 4, 1, 8, 6, seed);
-      g.rect(7, 8, 2, 1, C.mon); g.rect(6, 9, 4, 1, C.mon);
+      g.box(3, 0, 10, 7, C.screen, C.mon); screenLines(g, 4, 1, 7, 5, seed);
+      g.rect(7, 7, 2, 1, C.mon); g.hline(6, 8, 4, C.mon);
     } else if (variant === "Dual") {
-      g.box(1, 1, 7, 6, C.screen, C.mon); g.box(8, 1, 7, 6, C.screen, C.mon);
-      screenLines(g, 2, 2, 5, 4, seed); screenLines(g, 9, 2, 5, 4, seed + 9);
-      g.rect(7, 7, 2, 2, C.mon);
+      g.box(1, 0, 7, 6, C.screen, C.mon); g.box(8, 0, 7, 6, C.screen, C.mon);
+      screenLines(g, 2, 1, 4, 4, seed); screenLines(g, 9, 1, 4, 4, seed + 5);
+      g.rect(7, 6, 2, 1, C.mon); g.hline(6, 7, 4, C.mon);
     } else {
-      g.box(4, 1, 8, 6, C.screen, "#9aa1ad"); screenLines(g, 5, 2, 6, 4, seed);
-      g.rect(3, 7, 10, 3, "#c9ced6"); g.hline(4, 8, 8, "#aeb4be");
+      g.box(4, 1, 8, 6, C.screen, "#8e96a3"); screenLines(g, 5, 2, 5, 4, seed);
+      g.box(3, 7, 10, 3, "#d3d8df", "#8e96a3");
     }
-    if (variant !== "Laptop") { g.rect(4, 10, 7, 2, C.key); g.rect(12, 10, 2, 2, C.key); }
-    deskItem(g, ["mug", "papers", "plant"][seed - 1], seed === 2 ? 0 : 13, 9);
+    if (variant !== "Laptop") { g.rect(5, 10, 6, 1, C.key); g.px(12, 10, C.key); }
   });
+  // Upper desk: person sits above, facing down; we see the back of their monitor
   obj("deskBack" + variant, 1, 1, (g) => {
-    deskTop(g, 16);
+    g.rect(0, 0, 16, 16, C.desk);
     g.hline(0, 0, 16, C.deskEdge);
-    if (variant === "Dual") { g.box(1, 9, 7, 7, C.monBack, C.mon); g.box(8, 9, 7, 7, C.monBack, C.mon); }
-    else if (variant === "Laptop") { g.box(4, 10, 8, 6, "#c9ced6", "#9aa1ad"); g.ellipse(8, 13, 1.5, 1.5, C.white); }
-    else { g.box(3, 9, 10, 7, C.monBack, C.mon); g.rect(7, 7, 2, 2, C.mon); }
-    if (variant !== "Laptop") { g.rect(4, 3, 7, 2, C.key); g.rect(12, 3, 2, 2, C.key); }
-    deskItem(g, ["papers", "mug", "plant"][seed - 1], seed === 3 ? 0 : 12, 4);
+    if (variant === "") {
+      g.hline(6, 7, 4, C.mon); g.rect(7, 8, 2, 1, C.mon);
+      g.box(3, 9, 10, 7, C.monBack, C.mon);
+    } else if (variant === "Dual") {
+      g.hline(6, 8, 4, C.mon); g.rect(7, 9, 2, 1, C.mon);
+      g.box(1, 10, 7, 6, C.monBack, C.mon); g.box(8, 10, 7, 6, C.monBack, C.mon);
+    } else {
+      g.box(3, 6, 10, 3, "#d3d8df", "#8e96a3");
+      g.box(4, 9, 8, 6, "#c9ced6", "#8e96a3"); g.ellipse(8, 12, 1.5, 1.5, C.white);
+    }
+    if (variant !== "Laptop") { g.rect(5, 4, 6, 1, C.key); g.px(3, 4, C.key); }
   });
-});
+}
 
 // Office chairs. "Front": the person faces down (toward you). "Back": the person faces up.
 obj("chairFront", 1, 1, (g) => {
-  g.box(4, 1, 8, 6, C.chair2, C.out); g.hline(5, 2, 6, C.chair3);
-  g.box(3, 6, 10, 5, C.chair, C.out);
-  g.rect(7, 11, 2, 2, C.out); g.hline(5, 13, 6, C.out);
-  g.px(4, 14, C.out); g.px(11, 14, C.out); g.px(7, 14, C.out); g.px(8, 14, C.out);
+  g.box(4, 3, 8, 6, C.chair2, C.out); g.hline(5, 4, 6, C.chair3);
+  g.box(3, 8, 10, 5, C.chair, C.out);
+  g.rect(7, 13, 2, 1, C.out); g.hline(5, 14, 6, C.out);
+  g.px(4, 15, C.out); g.px(11, 15, C.out); g.px(7, 15, C.out); g.px(8, 15, C.out);
 }, { walkable: true });
 obj("chairBack", 1, 1, (g) => {
-  g.box(3, 2, 10, 4, C.chair, C.out);
-  g.box(4, 5, 8, 7, C.chair2, C.out); g.hline(5, 6, 6, C.chair3);
-  g.rect(7, 12, 2, 1, C.out); g.hline(5, 13, 6, C.out);
-  g.px(4, 14, C.out); g.px(11, 14, C.out); g.px(7, 14, C.out); g.px(8, 14, C.out);
+  g.box(3, 0, 10, 4, C.chair, C.out);
+  g.box(4, 3, 8, 7, C.chair2, C.out); g.hline(5, 4, 6, C.chair3);
+  g.rect(7, 10, 2, 1, C.out); g.hline(5, 11, 6, C.out);
+  g.px(4, 12, C.out); g.px(11, 12, C.out); g.px(7, 12, C.out); g.px(8, 12, C.out);
 }, { walkable: true });
 
 // Long white meeting table: left end, middle, right end

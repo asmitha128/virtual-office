@@ -12,40 +12,94 @@
   <div id="join-screen">
     <form id="join-form">
       <h1>Virtual Office</h1>
+      <div id="look-picker">
+        <!-- Your character, walking (drawn by join.js) -->
+        <div id="preview-box">
+          <canvas id="look-preview" width="96" height="144"></canvas>
+          <button id="random-look" type="button" title="Random look">🎲 Random</button>
+        </div>
+        <div id="look-options">
+          <div class="look-row"><span>Skin</span><div class="swatches" id="skin-swatches"></div></div>
+          <div class="look-row"><span>Hair</span><div class="swatches" id="hair-swatches"></div></div>
+          <div class="look-row"><span>Style</span><div class="swatches" id="style-swatches"></div></div>
+          <div class="look-row"><span>Shirt</span><div class="swatches" id="shirt-swatches"></div></div>
+        </div>
+      </div>
       <input id="name-input" type="text" placeholder="Your name" maxlength="20" autofocus required />
-      <button type="submit">Join office</button>
+      <button id="join-btn" type="submit">Join office</button>
       <p class="hint">Move with arrow keys or WASD.<br />Walk up to someone to video chat.<br />Click someone to message them privately.</p>
     </form>
   </div>
 
-  <!-- Small HUD on top of the game -->
+  <!-- Left sidebar: a thin icon bar + a panel (People or Chat) -->
+  <aside id="sidebar" class="hidden">
+    <nav id="rail">
+      <div id="rail-logo" title="Virtual Office">VO</div>
+      <button class="rail-btn active" data-panel="people" title="People">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 13.2c3 .1 5.5 2.2 5.5 5.3"/></svg>
+      </button>
+      <button class="rail-btn" data-panel="chat" title="Chat">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>
+        <span id="chat-unread" class="rail-badge hidden"></span>
+      </button>
+      <div class="rail-spacer"></div>
+      <button id="collapse-btn" class="rail-btn" title="Hide panel">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+    </nav>
+
+    <section id="panel">
+      <!-- People: invite, search, who's online -->
+      <div id="people-panel" class="panel-page">
+        <header class="panel-header"><h2>Virtual Office</h2></header>
+        <div id="invite-card">
+          <h3>Work together, from anywhere</h3>
+          <p>Send your team the link to this office.</p>
+          <button id="invite-btn" type="button">Copy invite link</button>
+        </div>
+        <input id="people-search" type="search" placeholder="Search people" autocomplete="off" />
+        <div class="section-title" id="online-count">1 online</div>
+        <ul id="people-list"></ul>
+      </div>
+
+      <!-- Chat: a tab for everyone + one per private chat -->
+      <div id="chat" class="panel-page hidden">
+        <header class="panel-header"><h2>Chat</h2></header>
+        <div id="chat-tabs"></div>
+        <div id="chat-logs"></div>
+        <form id="chat-form">
+          <input id="chat-input" type="text" placeholder="Press Enter to chat" maxlength="300" autocomplete="off" />
+        </form>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Top of the game area: which room you're in -->
   <div id="hud" class="hidden">
     <span id="zone-label">Open Office</span>
-    <span id="online-count">1 online</span>
+  </div>
+
+  <!-- Bottom of the game area: your status, mic, camera, screen sharing -->
+  <div id="controls" class="hidden">
     <select id="status-select" title="Your status">
       <option value="available">🟢 Available</option>
       <option value="busy">🔴 Busy</option>
       <option value="away">🟡 Away</option>
     </select>
+    <span class="controls-divider"></span>
     <button id="mic-btn" class="hud-btn">🎤 Mic</button>
     <button id="cam-btn" class="hud-btn">📷 Cam</button>
     <button id="share-btn" class="hud-btn">🖥️ Share screen</button>
   </div>
+
+  <!-- Notifications ("Asha waved at you") -->
+  <div id="toasts"></div>
 
   <!-- Video tiles of people near you (top-centre) -->
   <div id="video-strip"></div>
 
   <!-- Screens other people are sharing with you (bottom-right) -->
   <div id="screen-stage"></div>
-
-  <!-- Chat panel (bottom-left): a tab for everyone + one per private chat -->
-  <div id="chat" class="hidden">
-    <div id="chat-tabs"></div>
-    <div id="chat-logs"></div>
-    <form id="chat-form">
-      <input id="chat-input" type="text" placeholder="Press Enter to chat" maxlength="300" autocomplete="off" />
-    </form>
-  </div>
 
   <!-- Pops up when you click someone's avatar -->
   <div id="player-menu" class="hidden"></div>
@@ -56,6 +110,8 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/lib/livekit/livekit-client.umd.js"></script>
   <script src="map.js"></script>
+  <script src="avatar.js"></script>
+  <script src="join.js"></script>
   <script src="ui.js"></script>
   <script src="meeting.js"></script>
   <script src="video.js"></script>

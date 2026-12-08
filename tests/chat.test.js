@@ -12,9 +12,10 @@ describe("Chat and status", { timeout: 120000 }, () => {
     ravi = await joinOffice(office.url, "Ravi");
     cara = await joinOffice(office.url, "Cara");
     // Spread out so nobody is in a video call
-    await asha.moveTo(at(8, 28));
-    await ravi.moveTo(at(15, 28));
-    await cara.moveTo(at(27, 28));
+    await asha.moveTo(at(8, 19));
+    await ravi.moveTo(at(15, 19));
+    await cara.moveTo(at(25, 19));
+    for (const p of [asha, ravi, cara]) await p.openPanel("chat");
   });
 
   after(async () => {
@@ -81,7 +82,11 @@ describe("Chat and status", { timeout: 120000 }, () => {
       const s = game.scene.getScene("office");
       const cam = s.cameras.main;
       const r = Object.values(s.players).find((p) => p.name === "Ravi");
-      return { x: (r.sprite.x - cam.worldView.x) * cam.zoom, y: (r.sprite.y - cam.worldView.y) * cam.zoom };
+      const canvas = s.game.canvas.getBoundingClientRect(); // the game sits to the right of the sidebar
+      return {
+        x: canvas.left + (r.sprite.x - cam.worldView.x) * cam.zoom,
+        y: canvas.top + (r.sprite.y - cam.worldView.y) * cam.zoom,
+      };
     });
     await asha.page.mouse.click(pos.x, pos.y);
     const menu = await asha.page.$eval("#player-menu", (m) => (m.classList.contains("hidden") ? null : m.innerText));

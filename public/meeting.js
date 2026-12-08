@@ -1,4 +1,4 @@
-// meeting.js — the video call inside private rooms (Meeting Room, Huddle Room),
+// meeting.js — the video call inside private rooms (the Meeting Room, or any zone marked private),
 // through LiveKit: an SFU ("Selective Forwarding Unit") media server.
 //
 // Why not peer-to-peer like in open space? With P2P, your laptop uploads your
@@ -16,7 +16,7 @@ function initMeeting(socket, scene, media) {
   const { Room, RoomEvent, Track } = LivekitClient;
 
   let room = null;       // the LiveKit connection, or null
-  let currentId = null;  // which private room that connection is for ("m" or "h")
+  let currentId = null;  // which private room that connection is for (e.g. "m")
   let wantedId = null;   // which room we SHOULD be in right now (or null)
   let working = false;   // a join/leave is in progress
   let retryAt = 0;       // after a failure, don't retry until this time
@@ -67,6 +67,7 @@ function initMeeting(socket, scene, media) {
       .on(RoomEvent.ParticipantDisconnected, (p) => removeTile(p.identity))
       .on(RoomEvent.TrackSubscribed, onTrackSubscribed)
       .on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
+      .on(RoomEvent.TrackUnpublished, onTrackUnpublished)
       .on(RoomEvent.ActiveSpeakersChanged, showSpeakers)
       .on(RoomEvent.Disconnected, () => {
         // Kicked out or network lost: clean up; sync() will rejoin if still in the room
@@ -159,6 +160,12 @@ function initMeeting(socket, scene, media) {
       return;
     }
     if (track.kind === Track.Kind.Video) tiles[participant.identity]?.tile.classList.remove("has-video");
+  }
+
+  // They stopped sharing. "Unsubscribed" (above) usually follows, but it can come much later,
+  // so take their screen off the stage right away. (Hiding it twice is harmless.)
+  function onTrackUnpublished(publication, participant) {
+    if (publication.source === Track.Source.ScreenShare) media.hideScreen(`lk-${participant.identity}`);
   }
 
   // Green outline around whoever is talking right now

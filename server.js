@@ -8,6 +8,7 @@ const fs = require("fs");
 // The same map code the browser uses, fed the same Tiled map file
 const { loadOfficeMap, privateRoomAt, randomSpawn, PRIVATE_ROOMS, ZONE_NAMES } = require("./public/map.js");
 loadOfficeMap(JSON.parse(fs.readFileSync(path.join(__dirname, "public/assets/office.tmj"), "utf8")));
+const { validLook } = require("./public/avatar.js"); // checks a character look is valid
 
 const app = express();
 const server = http.createServer(app); // Socket.io needs a raw HTTP server to attach to
@@ -46,6 +47,7 @@ const STATUSES = ["available", "busy", "away"];
 const MAX_MESSAGE_LENGTH = 300;
 const MAX_HISTORY = 50;          // remember the last 50 messages for people who join later
 const MIN_CHAT_GAP_MS = 500;     // anti-spam: at most 2 messages per second per person
+const MIN_WAVE_GAP_MS = 2000;    // anti-spam: at most one wave every 2 seconds per person
 const chatHistory = [];
 
 // Checks a chat message (group or private). Returns the cleaned text, or null if it
@@ -63,8 +65,9 @@ function cleanMessage(socket, p, text) {
 }
 
 io.on("connection", (socket) => {
-  // 1. A player joins with a name
-  socket.on("join", (name) => {
+  // 1. A player joins with a name and a character look: { name, look }
+  socket.on("join", (data) => {
+    const name = typeof data === "string" ? data : data?.name; // (older clients sent just the name)
     const cleanName = String(name || "").trim().slice(0, 20) || "Guest";
     const spawn = randomSpawn();
     players[socket.id] = {
@@ -73,6 +76,7 @@ io.on("connection", (socket) => {
       x: spawn.x,
       y: spawn.y,
       color: pickColor(),
+      look: validLook(data?.look), // never trust the browser: bad or missing look → random
       status: "available",
       lastChatAt: 0,
     };
@@ -129,6 +133,18 @@ io.on("connection", (socket) => {
     };
     io.to(target.id).emit("dm", dm); // to them
     socket.emit("dm", dm);           // and back to the sender, so it shows in their chat too
+  });
+
+  // Wave at someone: they get a notification, and everyone sees a 👋 above the waver's head
+  socket.on("wave", (toId) => {
+    const p = players[socket.id];
+    const target = players[toId];
+    if (!p || !target || target.id === p.id) return;
+    const now = Date.now();
+    if (now - (p.lastWaveAt || 0) < MIN_WAVE_GAP_MS) return; // no wave spam
+    p.lastWaveAt = now;
+    io.to(target.id).emit("waved", { from: p.id, name: p.name });
+    io.emit("emote", { id: p.id, emoji: "👋" });
   });
 
   // 4. A player changed their status (available / busy / away)

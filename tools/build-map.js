@@ -10,7 +10,7 @@ const path = require("path");
 const OUT = path.join(__dirname, "../public/assets/office.tmj");
 const TILES = JSON.parse(fs.readFileSync(path.join(__dirname, "../public/assets/office-tiles.json"), "utf8"));
 
-const W = 56, H = 46, S = 16;
+const W = 46, H = 38, S = 16;
 const FIRST_GID = 1;
 const gidOf = (name, c = 0, r = 0) => {
   const o = TILES.objects[name];
@@ -24,42 +24,29 @@ const gidOf = (name, c = 0, r = 0) => {
 const g = Array.from({ length: H }, () => Array(W).fill("g"));
 const fill = (c0, r0, c1, r1, ch) => { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) g[r][c] = ch; };
 
-// The building: outer walls at columns 5 and 50, rows 5–7 (north, 3 tiles tall) and 38–40 (south)
-fill(5, 5, 50, 40, "#");
-fill(6, 8, 49, 37, "w");                 // inside: wooden floor everywhere to start with
+// The building: outer walls at columns 5 and 40, rows 5–7 (north, 3 tiles tall) and 30–32 (south)
+fill(5, 5, 40, 32, "#");
+fill(6, 8, 39, 29, "w");                 // inside: wooden floor everywhere to start with
 
-// Top row of rooms
-fill(6, 8, 20, 16, "l");                 // Meeting Room
-fill(21, 8, 21, 19, "#");                //   its right wall
-fill(6, 17, 21, 19, "#");                //   its bottom wall...
-fill(12, 17, 14, 19, "w");               //   ...with a door
-fill(23, 9, 33, 15, "u");                // Team area (top), purple carpet
-fill(35, 8, 35, 19, "#");                // Huddle Room left wall
-fill(36, 8, 49, 16, "y");                // Huddle Room
-fill(37, 9, 40, 13, "b");                //   blue rug under its sofa corner
-fill(35, 17, 49, 19, "#");               //   its bottom wall...
-fill(41, 17, 43, 19, "w");               //   ...with a door
+// Space 1: the Meeting Room (top left), the only walled room
+fill(6, 8, 18, 15, "l");
+fill(19, 8, 19, 18, "#");                // its right wall
+fill(6, 16, 19, 18, "#");                // its bottom wall...
+fill(11, 16, 13, 18, "w");               // ...with a door
 
-// Middle row: team areas and a sofa corner
-fill(7, 21, 18, 27, "y");                // Team area (left), grey carpet
-fill(23, 21, 32, 27, "b");               // Sofa corner, blue carpet
-fill(37, 21, 48, 27, "u");               // Team area (right), purple carpet
+// Space 2: the work area. Desks in four groups, plus a kitchen corner
+fill(20, 8, 27, 12, "k");                // kitchen corner (top middle)
+fill(29, 9, 39, 16, "u");                // desks, group A and B (top right), purple carpet
+fill(7, 20, 17, 27, "y");                // desks, group C and D (bottom left), grey carpet
 
-// Bottom row of rooms
-fill(6, 29, 49, 31, "#");                // wall between the middle and the bottom rooms
-fill(12, 29, 14, 31, "l");               //   Lounge door
-fill(27, 29, 29, 31, "k");               //   Kitchen door
-fill(41, 29, 44, 31, "w");               //   Lobby door
-fill(6, 32, 20, 37, "l");                // Lounge
-fill(14, 32, 19, 37, "u");               //   purple rug in its sofa corner
-fill(21, 32, 21, 37, "#");
-fill(22, 32, 34, 37, "k");               // Kitchen
-fill(35, 32, 35, 37, "#");
-fill(36, 32, 49, 37, "w");               // Lobby
-fill(36, 33, 40, 36, "b");               //   blue rug in its waiting area
-fill(41, 38, 44, 40, "w");               // front entrance (through the south wall)
-fill(41, 41, 44, 45, "p");               // garden path to the entrance
-fill(20, 41, 45, 42, "p");               // path along the front of the building
+// Space 3: the lounge (bottom right)
+fill(21, 21, 31, 28, "b");               // sofa corner, blue carpet
+fill(33, 20, 39, 28, "l");               // games corner
+
+// Front entrance through the south wall, and a garden path
+fill(28, 30, 30, 32, "w");
+fill(28, 33, 30, H - 1, "p");
+fill(8, 33, 38, 34, "p");
 
 const isWall = (c, r) => c >= 0 && r >= 0 && c < W && r < H && g[r][c] === "#";
 
@@ -84,7 +71,7 @@ for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
   const kind = run === 0 ? "Low" : run === 1 ? "High" : null;
   if (!kind) { walls[at(c, r)] = gidOf("wallTop"); continue; }
   // Windows in pairs (glass walls inside too), away from corners and doors
-  const window = c % 6 !== 0 && c % 6 !== 3 && c > 6 && c < 49 &&
+  const window = c % 6 !== 0 && c % 6 !== 3 && c > 6 && c < 39 &&
     isWall(c - 1, r) && isWall(c + 1, r) && runBelow(c - 1, r) === run && runBelow(c + 1, r) === run;
   walls[at(c, r)] = gidOf((window ? "window" : "wall") + kind);
 }
@@ -100,13 +87,14 @@ function put(name, c, r, target = furniture) {
 // Decorations hung on a wall face (wall pictures, TV, whiteboard)
 const hang = (name, c, r) => put(name, c, r, decor);
 
-// A desk island: 3 desks wide, back to back. Chairs above (facing down) and below (facing up).
-function island(c, r, seed) {
+// A desk island, `width` desks wide, back to back. Chairs above (facing down) and below (facing up).
+// Both people in a column get the same kind of computer, so the monitors line up back to back.
+function island(c, r, seed, width) {
   const kinds = ["", "Dual", "Laptop"];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < width; i++) {
     put("chairFront", c + i, r);
     put("deskBack" + kinds[(seed + i) % 3], c + i, r + 1);
-    put("deskFront" + kinds[(seed + i + 1) % 3], c + i, r + 2);
+    put("deskFront" + kinds[(seed + i) % 3], c + i, r + 2);
     put("chairBack", c + i, r + 3);
   }
 }
@@ -115,104 +103,60 @@ function longTable(c, r, width) {
 }
 
 // ---------- 3. Furniture ----------
-// Meeting Room (cols 6–20, rows 8–16): 20-seat table, TV, whiteboard
-longTable(8, 12, 10);
-for (let c = 8; c <= 17; c++) { put("chairFront", c, 11); put("chairBack", c, 13); }
-hang("tv", 12, 6);
-put("whiteboardEasel", 19, 9);
-put("plant", 6, 8); put("plantTall", 20, 15); put("plant", 6, 16);
-put("bookshelf", 7, 8); put("bookshelf", 8, 8); put("bookshelf", 18, 8); put("lamp", 20, 8);
-put("armchairRight", 6, 11); put("armchairRight", 6, 13); put("waterCooler", 19, 16);
-hang("clock", 17, 7);
+// Meeting Room (cols 6–18, rows 8–15): 20-seat table, TV, whiteboard
+longTable(7, 12, 10);
+for (let c = 7; c <= 16; c++) { put("chairFront", c, 11); put("chairBack", c, 13); }
+hang("tv", 11, 6);
+put("whiteboardEasel", 18, 9);
+put("plant", 6, 8); put("bookshelf", 7, 8); put("bookshelf", 8, 8); put("lamp", 16, 8);
+put("plantTall", 18, 14); put("plant", 6, 15);
+hang("clock", 15, 7);
 
-// Team area (top): 2 islands, bookshelves along the wall
-island(23, 10, 0);
-island(27, 10, 1);
-island(31, 10, 2);
-put("bookshelf", 23, 8); put("bookshelf", 24, 8); put("plant", 22, 8); put("plant", 34, 8);
-put("whiteboardEasel", 33, 8); put("plantTall", 22, 14); put("plantTall", 34, 14);
-hang("pictureOrange", 27, 7); hang("pictureLandscape", 31, 7);
+// Work area: 20 desk seats in four groups (6 + 6 + 4 + 4)
+island(30, 10, 0, 3);    // group A: 6 seats
+island(35, 10, 1, 3);    // group B: 6 seats
+island(9, 21, 2, 2);     // group C: 4 seats
+island(14, 21, 0, 2);    // group D: 4 seats
+put("plant", 29, 9); put("plantTall", 39, 15); put("plant", 39, 9); put("printer", 34, 16);
+put("whiteboardEasel", 7, 20); put("plant", 17, 20); put("plantTall", 7, 26); put("waterCooler", 17, 27);
+hang("pictureOrange", 31, 6); hang("pictureLandscape", 37, 6);
+hang("whiteboard", 12, 17);   // on the Meeting Room's outside wall, facing the desks
 
-// Huddle Room (cols 36–49, rows 8–16): 8-seat table, whiteboard
-longTable(41, 12, 4);
-for (let c = 41; c <= 44; c++) { put("chairFront", c, 11); put("chairBack", c, 13); }
-hang("whiteboard", 41, 6);
-put("plant", 36, 8); put("plant", 49, 8); put("bookshelf", 49, 15); put("lamp", 36, 16);
-put("bookshelf", 46, 8); put("bookshelf", 47, 8); put("bookshelf", 48, 8);
-put("sofaBlueDown", 37, 10); put("roundTable", 38, 12); put("armchairRight", 37, 12); put("armchairLeft", 39, 12);
-put("plantTall", 36, 14); put("whiteboardEasel", 47, 12); put("flowerPot", 49, 12);
+// Kitchen corner (cols 20–27, rows 8–12)
+put("counter", 20, 8); put("counterSink", 21, 8); put("counterCoffee", 22, 8); put("counterFruit", 23, 8); put("counter", 24, 8);
+put("fridge", 26, 7);
+put("roundTable", 22, 11); put("stool", 21, 11); put("stool", 23, 11);
+put("plant", 27, 12); put("waterCooler", 25, 8);
 
-// Middle: two more team areas and a sofa corner
-island(7, 22, 2);
-island(11, 22, 0);
-island(15, 22, 1);
-island(37, 22, 1);
-island(41, 22, 2);
-island(45, 22, 0);
-put("sofaDown", 26, 22);
-put("coffeeTable", 26, 24);
-put("sofaUp", 26, 26);
-put("armchairRight", 24, 24); put("armchairLeft", 30, 24);
-put("plantTall", 23, 21); put("plant", 32, 21); put("flowerPot", 32, 27); put("lamp", 23, 27);
-put("plant", 6, 20); put("plant", 49, 20); put("waterCooler", 34, 20); put("printer", 21, 20);
-put("plantTall", 19, 20); put("plantTall", 36, 20); put("bookshelf", 22, 20); put("bookshelf", 33, 20);
-put("flowerPot", 6, 28); put("flowerPot", 49, 28); put("bench", 20, 28); put("bench", 34, 28);
+// Lounge: sofa corner (cols 21–31) and games corner (cols 33–39)
+put("sofaDown", 24, 22);
+put("coffeeTable", 24, 24);
+put("sofaUp", 24, 26);
+put("armchairRight", 22, 24); put("armchairLeft", 28, 24);
+put("plantTall", 21, 21); put("plant", 31, 21); put("flowerPot", 31, 28); put("lamp", 21, 28);
+put("bookshelf", 30, 21);
+put("pingPong", 34, 21);
+put("armchairDown", 34, 25); put("armchairDown", 36, 25); put("roundTable", 35, 26);
+put("plant", 39, 20); put("plantTall", 39, 27); put("bookshelf", 33, 28);
+put("plant", 27, 29); put("plant", 31, 29);   // either side of the entrance
 
-// Lounge (cols 6–20, rows 32–37): ping-pong, sofa, armchairs, TV
-put("pingPong", 7, 33);
-put("sofaBlueDown", 15, 33);
-put("coffeeTable", 15, 35);
-put("armchairDown", 13, 33);
-put("bookshelf", 6, 32); put("bookshelf", 11, 32); put("plant", 20, 32); put("plantTall", 20, 36); put("lamp", 11, 37);
-put("sofaUp", 15, 37); put("armchairRight", 14, 35); put("armchairLeft", 18, 35); put("flowerPot", 6, 37);
-put("plant", 10, 32);
-hang("tv", 15, 30); hang("pictureLandscape", 8, 30);
-
-// Kitchen (cols 22–34, rows 32–37): counters along the wall, fridge, café tables
-put("counter", 22, 32); put("counterSink", 23, 32); put("counterCoffee", 24, 32);
-put("counterFruit", 25, 32); put("counter", 26, 32);
-put("fridge", 34, 31);
-put("roundTable", 26, 35); put("stool", 25, 35); put("stool", 27, 35);
-put("roundTable", 31, 35); put("stool", 30, 35); put("stool", 32, 35);
-put("plant", 22, 37); put("waterCooler", 33, 32);
-put("counter", 28, 32); put("counterFruit", 29, 32); put("counterCoffee", 30, 32); put("counter", 31, 32);
-put("plantTall", 22, 33); put("flowerPot", 34, 37); put("bench", 28, 37);
-hang("clock", 30, 30);
-
-// Lobby (cols 36–49, rows 32–37): reception, plants by the entrance
-put("receptionDesk", 45, 34); put("chairFront", 46, 33);
-put("plantTall", 40, 36); put("plantTall", 45, 36);
-put("sofaDown", 37, 33); put("plant", 36, 37); put("bookshelf", 49, 32);
-put("coffeeTable", 37, 35); put("armchairLeft", 40, 35); put("plant", 36, 32); put("plant", 40, 32);
-put("waterCooler", 48, 32); put("flowerPot", 49, 37); put("printer", 47, 32);
-hang("pictureOrange", 38, 30); hang("clock", 47, 30);
-
-// Garden: trees around the building, a pond with benches, flowers, bushes
+// Garden: trees all around, a pond with benches at the top, flowers, bushes
 const trees = [
-  ["treeRound", 0, 0], ["pine", 3, 0], ["treePink", 8, 1], ["pine", 12, 1], ["treeRound", 15, 0],
-  ["pine", 31, 0], ["treeRound", 35, 1], ["pine", 39, 0], ["treePink", 43, 0], ["pine", 47, 1], ["treeRound", 52, 0],
-  ["pine", 1, 6], ["treeRound", 1, 11], ["pine", 2, 17], ["treePink", 0, 22], ["pine", 2, 28], ["treeRound", 1, 33],
-  ["pine", 53, 6], ["treeRound", 52, 11], ["pine", 54, 17], ["treeRound", 52, 22], ["pine", 53, 28], ["treePink", 52, 33],
-  ["treeRound", 1, 40], ["pine", 6, 42], ["treeRound", 10, 41], ["pine", 15, 43], ["treePink", 48, 43],
-  ["pine", 52, 39], ["treeRound", 53, 43],
+  ["treeRound", 0, 0], ["pine", 3, 1], ["treePink", 7, 0], ["pine", 11, 1], ["treeRound", 13, 2],
+  ["pine", 27, 1], ["treeRound", 30, 0], ["pine", 34, 1], ["treePink", 37, 0], ["pine", 41, 1], ["treeRound", 43, 2],
+  ["pine", 1, 6], ["treeRound", 1, 10], ["pine", 3, 15], ["treePink", 0, 19], ["pine", 2, 24], ["treeRound", 1, 28],
+  ["pine", 42, 6], ["treeRound", 42, 10], ["pine", 44, 15], ["treeRound", 42, 19], ["pine", 43, 24], ["treePink", 42, 28],
+  ["treeRound", 1, 34], ["pine", 6, 35], ["treeRound", 11, 35], ["pine", 16, 36], ["treePink", 20, 35],
+  ["pine", 34, 36], ["treeRound", 36, 35], ["pine", 41, 34], ["treeRound", 43, 35],
 ];
-trees.push(
-  ["treeRound", 4, 2], ["pine", 18, 0], ["pine", 33, 1], ["treeRound", 49, 2], ["bush", 44, 3],
-  ["pine", 3, 9], ["bush", 3, 20], ["treeRound", 2, 25], ["pine", 3, 31], ["bush", 4, 36],
-  ["bush", 51, 9], ["pine", 51, 20], ["treeRound", 53, 25], ["bush", 51, 31], ["pine", 54, 36],
-  ["pine", 3, 43], ["treeRound", 13, 43], ["bush", 9, 44], ["pine", 46, 43], ["treeRound", 50, 41], ["pine", 19, 44],
-  ["treePink", 34, 43],
-);
 for (const [name, c, r] of trees) put(name, c, r);
-// Bushes along the front of the building, on either side of the entrance
-for (const c of [7, 10, 13, 16, 19, 34, 37, 47]) put("bush", c, 41);
-put("pond", 23, 1);
-put("bench", 20, 2); put("bench", 27, 2);
-put("bush", 19, 1); put("bush", 29, 1); put("bush", 18, 43); put("bush", 38, 43); put("bush", 47, 41);
-for (const [c, r] of [[6, 2], [17, 3], [33, 3], [45, 3], [3, 14], [3, 25], [52, 15], [52, 26], [12, 44], [25, 44], [33, 44], [50, 44], [36, 41]]) {
+put("pond", 18, 1);
+put("bench", 15, 2); put("bench", 22, 2);
+for (const [c, r] of [[5, 3], [25, 3], [39, 3], [3, 12], [3, 21], [42, 13], [42, 22], [9, 36], [24, 36], [32, 36], [3, 31]]) {
   put("flowers", c, r, rugs);
 }
-put("bench", 31, 43); put("bench", 22, 43);
+for (const c of [6, 10, 14, 18, 22, 32, 36]) put("bush", c, 35);
+put("bench", 24, 34); put("bench", 33, 34);
 
 // ---------- 4. Zones (named areas), spawn area ----------
 let nextId = 1;
@@ -223,15 +167,15 @@ const rect = (name, c0, r0, c1, r1, props = {}) => ({
 });
 // Order matters: the first zone that contains a spot wins (rooms first, the garden last)
 const zones = [
-  rect("Meeting Room", 6, 8, 20, 16, { id: "m", private: true }),
-  rect("Huddle Room", 36, 8, 49, 16, { id: "h", private: true }),
-  rect("Lounge", 6, 32, 20, 37, { id: "lounge" }),
-  rect("Kitchen", 22, 32, 34, 37, { id: "kitchen" }),
-  rect("Lobby", 36, 32, 49, 40, { id: "lobby" }),
-  rect("Open Office", 6, 8, 49, 31, { id: "office" }),
+  rect("Meeting Room", 6, 8, 18, 15, { id: "m", private: true }),
+  rect("Kitchen", 20, 8, 27, 12, { id: "kitchen" }),
+  rect("Lounge", 20, 20, 39, 29, { id: "lounge" }),
+  rect("Open Office", 6, 8, 39, 32, { id: "office" }),
   rect("Garden", 0, 0, W - 1, H - 1, { id: "garden" }),
 ];
-const spawn = [rect("Spawn", 20, 20, 35, 28)];
+// New people appear somewhere on the open floor (big enough that 20–30 people don't all land
+// next to each other and start video calls the moment they arrive)
+const spawn = [rect("Spawn", 20, 13, 39, 19)];
 
 const tileLayer = (id, name, data) => ({ id, name, type: "tilelayer", width: W, height: H, x: 0, y: 0, opacity: 1, visible: true, data });
 const objLayer = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });

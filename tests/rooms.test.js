@@ -15,10 +15,10 @@ describe("Meeting rooms (LiveKit)", { timeout: 180000 }, () => {
     ravi = await joinOffice(office.url, "Ravi");
     cara = await joinOffice(office.url, "Cara");
     dev = await joinOffice(office.url, "Dev");
-    await asha.moveTo(at(8, 28));
-    await ravi.moveTo(at(18, 28));
-    await cara.moveTo(at(26, 18));
-    await dev.moveTo(at(46, 28));
+    await asha.moveTo(at(8, 19));
+    await ravi.moveTo(at(18, 19));
+    await cara.moveTo(at(25, 19));
+    await dev.moveTo(at(36, 19));
   });
 
   after(async () => {
@@ -43,7 +43,7 @@ describe("Meeting rooms (LiveKit)", { timeout: 180000 }, () => {
   it("two people in opposite corners of the Meeting Room share one LiveKit call (no P2P)", async (t) => {
     if (!needsLiveKit(t)) return;
     await asha.moveTo(at(6, 9));
-    await ravi.moveTo(at(19, 15)); // ~460px apart: far too far for proximity
+    await ravi.moveTo(at(17, 15)); // ~400px apart: far too far for proximity
     for (const [me, them] of [[asha, "Ravi"], [ravi, "Asha"]]) {
       await eventually(
         async () => {
@@ -66,23 +66,9 @@ describe("Meeting rooms (LiveKit)", { timeout: 180000 }, () => {
     assert.deepEqual(await asha.p2pCalls(), []);
   });
 
-  it("the Huddle Room is a separate call", async (t) => {
-    if (!needsLiveKit(t)) return;
-    await cara.moveTo(at(38, 15));
-    await dev.moveTo(at(48, 10));
-    await eventually(
-      async () => {
-        const m = await dev.meeting();
-        return m?.state === "connected" && m.room.endsWith("-h") && m.others.join() === "Cara";
-      },
-      { timeout: 15000, message: "Dev in the huddle call with Cara" }
-    );
-    assert.deepEqual((await asha.meeting()).others, ["Ravi"], "the Meeting Room call is unchanged");
-  });
-
   it("stepping out of the room leaves the call but keeps your camera on", async (t) => {
     if (!needsLiveKit(t)) return;
-    await ravi.moveTo(at(25, 18));
+    await ravi.moveTo(at(25, 19));
     await eventually(async () => (await ravi.meeting()) === null, { message: "Ravi left the call" });
     await eventually(async () => (await asha.meeting())?.others.length === 0, { message: "Asha alone in the call" });
     const cameraTracks = await ravi.page.$eval('.video-tile[data-id="me"] video', (v) =>
@@ -93,7 +79,7 @@ describe("Meeting rooms (LiveKit)", { timeout: 180000 }, () => {
 
   it("outside again, a normal peer-to-peer call starts", async (t) => {
     if (!needsLiveKit(t)) return;
-    await asha.moveTo(at(27, 18)); // 64px from Ravi, both in the open office
+    await asha.moveTo(at(27, 19)); // 64px from Ravi, both in the open office
     await eventually(async () => (await asha.connectedTo()).includes("Ravi"), { message: "P2P call" });
     assert.equal(await asha.meeting(), null);
   });
@@ -102,7 +88,7 @@ describe("Meeting rooms (LiveKit)", { timeout: 180000 }, () => {
     if (!needsLiveKit(t)) return;
     await ravi.page.select("#status-select", "busy");
     await asha.moveTo(at(10, 9));
-    await ravi.moveTo(at(16, 15));
+    await ravi.moveTo(at(15, 15));
     await eventually(async () => (await asha.meeting())?.state === "connected", { timeout: 15000, message: "Asha in call" });
     await sleep(2000);
     assert.equal(await ravi.meeting(), null);

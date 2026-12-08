@@ -2,7 +2,7 @@
 //
 // The idea:
 //   - Every ~200ms we decide who we should be in a call with.
-//   - Private rooms (meeting room, huddle room): everyone in the SAME room is in
+//   - Private rooms (the meeting room): everyone in the SAME room is in
 //     one call, however far apart; nobody outside can hear in, even right by the wall.
 //     Those calls go through the LiveKit media server (meeting.js), so 20+ people work.
 //   - Everywhere else: closer than CONNECT_DISTANCE → peer-to-peer call (this file);
@@ -371,7 +371,7 @@ function initVideo(socket, scene) {
   function updateProximity() {
     const me = scene.me;
     if (!me) return;
-    const myRoom = privateRoomAt(me.sprite.x, me.sprite.y); // "m", "h" or null
+    const myRoom = privateRoomAt(me.sprite.x, me.sprite.y); // e.g. "m", or null
 
     // In a private room → the LiveKit meeting call handles everything (busy = stay out)
     meeting.setRoom(myRoom && me.status !== "busy" ? myRoom : null);

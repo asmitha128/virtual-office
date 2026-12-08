@@ -22,7 +22,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Keep checking `fn` until it returns something truthy (or time runs out).
 // Much better than sleeping a fixed time: fast when things are fast, patient when slow.
-async function eventually(fn, { timeout = 10000, interval = 200, message = "condition" } = {}) {
+// details: optional async function whose result is added to the error, to help debugging
+async function eventually(fn, { timeout = 10000, interval = 200, message = "condition", details } = {}) {
   const start = Date.now();
   let last, lastError;
   while (Date.now() - start < timeout) {
@@ -36,7 +37,8 @@ async function eventually(fn, { timeout = 10000, interval = 200, message = "cond
   }
   throw new Error(
     `Timed out after ${timeout}ms waiting for: ${message}` +
-      (lastError ? ` (last error: ${lastError.message})` : ` (last value: ${JSON.stringify(last)})`)
+      (lastError ? ` (last error: ${lastError.message})` : ` (last value: ${JSON.stringify(last)})`) +
+      (details ? `\n  details: ${await details().catch((e) => e.message)}` : "")
   );
 }
 
@@ -116,7 +118,7 @@ async function ensureLiveKit() {
 // ---------- Players ----------
 // Opens a real Chrome, joins the office as `name`, and returns helpers to control it.
 //   noCamera: pretend this person has no camera/mic
-async function joinOffice(url, name, { noCamera = false } = {}) {
+async function joinOffice(url, name, { noCamera = false, look = null } = {}) {
   const browser = await puppeteer.launch({
     executablePath: findChrome(),
     headless: true,
@@ -133,6 +135,8 @@ async function joinOffice(url, name, { noCamera = false } = {}) {
 
   const errors = []; // uncaught JavaScript errors on this player's page
   page.on("pageerror", (err) => errors.push(err.message));
+  const warnings = []; // console.warn / console.error lines, shown when a test fails
+  page.on("console", (m) => ["warn", "warning", "error"].includes(m.type()) && warnings.push(m.text()));
 
   await page.evaluateOnNewDocument((noCamera) => {
     // Headless Chrome has no real screen to share: give it an animated fake "screen"
@@ -159,13 +163,19 @@ async function joinOffice(url, name, { noCamera = false } = {}) {
 
   await page.goto(url);
   await page.type("#name-input", name);
-  await page.click("#join-form button");
+  // Optional look, e.g. { skin: 2, hair: 0, style: 1, shirt: 4 }: click those choices like a person would
+  if (look) {
+    for (const [part, index] of Object.entries(look)) await page.click(`#${part}-swatches > :nth-child(${index + 1})`);
+  }
+  await page.click("#join-btn");
   await page.waitForFunction(() => window.game?.scene?.getScene("office")?.me, { timeout: 15000 });
 
   return {
     name,
     page,
     errors,
+    warnings,
+    browser,
     close: () => browser.close(),
 
     // Teleport (instant move) to a pixel position, e.g. moveTo(at(22, 2))
@@ -232,6 +242,9 @@ async function joinOffice(url, name, { noCamera = false } = {}) {
         return m ? { room: m.name, state: m.state, others: [...m.remoteParticipants.values()].map((p) => p.name).sort() } : null;
       }),
 
+    // Open a sidebar panel: "people" or "chat"
+    openPanel: (name) => page.click(`.rail-btn[data-panel="${name}"]`),
+
     zoneLabel: () => page.$eval("#zone-label", (el) => el.textContent),
     // Every message in every chat tab, including tabs that aren't open
     // (innerText would skip hidden tabs, so read each row's textContent instead)
@@ -239,7 +252,11 @@ async function joinOffice(url, name, { noCamera = false } = {}) {
     openChatText: () => page.$eval(".chat-log:not(.hidden)", (el) => el.innerText),
     chatTabs: () =>
       page.$$eval(".chat-tab", (tabs) =>
-        tabs.map((t) => (t.classList.contains("active") ? "*" : "") + t.innerText.replace(/\s+/g, " ").replace("×", "").trim())
+        tabs.map((t) => {
+          // "*" = the open tab, then the name, then the unread count if there is one
+          const badge = t.querySelector(".badge:not(.hidden)");
+          return (t.classList.contains("active") ? "*" : "") + t.firstChild.textContent + (badge ? " " + badge.textContent : "");
+        })
       ),
     // Shared screens this player is watching: [{ label, via: "p2p"|"lk", width }]
     screens: () =>

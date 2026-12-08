@@ -6,19 +6,24 @@ A small browser-based virtual office for teams of 20–30 people. Everyone gets 
 
 ## Features
 
-- A bright **pixel-art office** with original art drawn for this project: three team areas with desk islands (54 seats), a Meeting Room with a 20-seat table, a Huddle Room, a sofa corner, a lounge with ping-pong, a kitchen, a lobby with reception, and a **garden** around the building (trees, pond, benches) you can walk out into
+- A bright **pixel-art office** with original art drawn for this project: three spaces: a private **Meeting Room** (20-seat table), a **work area** with 20 desk seats in four groups plus a kitchen corner, and a **lounge** (sofas, ping-pong), with a **garden** around the building (trees, pond, benches) you can walk out into
 - Walk around with arrow keys or WASD; walls and furniture block you, but you can sit on chairs, sofas and benches; tree tops and tall plants are drawn in front of you when you walk behind them
 - **Proximity video & audio:** within ~4 tiles of someone, you see and hear them; the closer you are, the louder they are; move ~5 tiles away and the call ends
-- **Private rooms for big meetings:** everyone inside the Meeting Room (or the Huddle Room) is in one call, however far apart they stand. Room calls run through a **LiveKit media server**, so large meetings don't overload anyone's laptop. Whoever is talking gets a green outline, and tiles shrink as more people join. Walls give privacy: nobody outside can hear in, even standing right by the wall. The top bar shows e.g. **🔒 Meeting Room · 3 here**
+- **Private rooms for big meetings:** everyone inside the Meeting Room is in one call, however far apart they stand. Room calls run through a **LiveKit media server**, so large meetings don't overload anyone's laptop. Whoever is talking gets a green outline, and tiles shrink as more people join. Walls give privacy: nobody outside can hear in, even standing right by the wall. The top bar shows e.g. **🔒 Meeting Room · 3 here**
 - **Screen sharing:** 🖥️ shares your screen with everyone you're in a call with, nearby people or your whole meeting room. Shared screens appear in a large panel; click for fullscreen. People who walk up (or into the room) while you're sharing see it straight away
 - Mic and camera on/off buttons; people without a camera can still see and hear others
 - Busy people get no calls
+- **Pixel-art characters:** pick your look on the join screen (5 skin tones, 6 hair colours, 3 hairstyles, 8 shirt colours, or 🎲 random) with a live walking preview. Characters face the way they walk and animate while moving, for you and for everyone watching. Your look and name are remembered for next time
 - See everyone else move live, with name labels
-- Text chat: press **Enter** to type, **Escape** to cancel. Messages also pop up as a speech bubble over the sender's head
+- Text chat (in the sidebar): press **Enter** to type, **Escape** to cancel. Messages also pop up as a speech bubble over the sender's head
 - Status: Available 🟢 / Busy 🔴 / Away 🟡, shown as a dot next to each name
 - **Private messages:** click someone's avatar (or their name in chat) → **💬 Message**. Each private chat gets its own tab with an unread count
+- **Wave 👋:** click someone → **👋 Wave**. They get a notification ("Asha waved at you") with a **Walk over** button, and everyone nearby sees a 👋 float up above your head
+- **Walk over 🚶:** click someone (on the map or in the People list) → **🚶 Walk over**, and your character walks to them by itself, finding its way around walls, desks and through doors, and stops next to them, facing them. Press any movement key to take back control
 - Late joiners see the last 50 group-chat messages and everyone's current status
-- The top bar shows which room you're in and how many people are online
+- **Sidebar:** a **People** panel (who's online, their status and which room they're in, search, click someone to message them, and an **Invite** button that copies the office link) and a **Chat** panel. A red number on the chat icon counts unread messages while the chat is closed. The panel can be hidden to give the office the whole screen
+- **Control bar** at the bottom: status, mic, camera and screen sharing in one place; short notifications pop up just above it
+- The top bar shows which room you're in
 
 ---
 
@@ -65,7 +70,7 @@ flowchart LR
 ### How it works
 
 1. **Loading the page:** the browser requests `http://localhost:3000`. **Express** sends back `index.html`, which loads Phaser, the Socket.io client, `map.js` and `game.js`.
-2. **Joining:** the player types a name. The browser opens a **WebSocket** connection with Socket.io and sends a `join` event. The server adds the player to its `players` list, sends the new player everyone's positions (`init`), and tells everyone else that someone arrived (`playerJoined`).
+2. **Joining:** the player picks a look and types a name. The browser opens a **WebSocket** connection with Socket.io and sends a `join` event with both. The server adds the player to its `players` list, sends the new player everyone's positions (`init`), and tells everyone else that someone arrived (`playerJoined`).
 3. **Moving:** Phaser reads the keyboard and moves the avatar. Walls and desks block movement. Up to 20 times a second, the browser sends a `move` event with its new position, and the server passes it on to all other players (`playerMoved`).
 4. **Chatting:** pressing Enter focuses the chat box (and pauses movement, so typing "w" doesn't walk you upward). Sending emits a `chat` event. The server cleans the text, stores it in a short history, and sends it to **everyone**, including the sender, so all screens show the same messages in the same order.
 5. **Private messages:** clicking an avatar opens a small menu; **Message** opens a tab for that person. Sending emits `dm` with the recipient's id. The server delivers it **only** to that person and back to the sender, and doesn't store it. The receiver's browser opens a tab automatically and shows an unread badge.
@@ -83,7 +88,7 @@ The server holds the single official list of who is online and where they are. B
 
 ### Two kinds of calls: peer-to-peer and SFU
 
-| | Open space (walk up to someone) | Private rooms (Meeting / Huddle Room) |
+| | Open space (walk up to someone) | Private room (Meeting Room) |
 |---|---|---|
 | Technology | Peer-to-peer WebRTC (`video.js`) | LiveKit SFU (`meeting.js`) |
 | Typical size | 2–5 people | Up to 20+ people |
@@ -174,7 +179,10 @@ sequenceDiagram
 
 | Event | Direction | Data | Meaning |
 |---|---|---|---|
-| `join` | client → server | `name` | "I'm here, this is my name" |
+| `wave` | client → server | `id` | Wave at that player (at most once every 2 s) |
+| `waved` | server → that player | `{ from, name }` | Someone waved at you |
+| `emote` | server → all | `{ id, emoji }` | Show an emoji (👋) above that player's head |
+| `join` | client → server | `{ name, look }` | "I'm here, this is my name and what I look like" (the server checks the look) |
 | `init` | server → new client | `{ selfId, players, chatHistory }` | Your id, everyone online, and recent chat |
 | `playerJoined` | server → others | `{ id, name, x, y, color, status }` | Someone new arrived |
 | `move` | client → server | `{ x, y }` | My new position |
@@ -204,19 +212,21 @@ ashproj/
 │   └── build-map.js   # Generates office.tmj from a room plan (auto-picks wall tiles)
 ├── tests/             # Automated end-to-end tests (npm test)
 │   ├── helpers.js     # Starts servers, opens browsers, controls test players
-│   └── *.test.js      # movement, chat, video, rooms, screen
+│   └── *.test.js      # movement, avatar, chat, sidebar, video, rooms, screen
 └── public/            # Everything the browser loads
     ├── index.html     # Page: join screen, HUD, loads the scripts
-    ├── style.css      # Styling for join screen and HUD
+    ├── style.css      # Styling: join screen, sidebar, HUD, video tiles
     ├── assets/
     │   ├── office.tmj        # The office map (Tiled format): tile layers + Zones/Spawn rectangles
     │   ├── office-tiles.png  # All the art, as one sheet of 16×16 tiles
     │   └── office-tiles.json # Where each object (sofa, tree, desk…) is in the sheet
-    ├── map.js         # Reads office.tmj: zoneAt, privateRoomAt, isWalkableTile, randomSpawn
-    ├── ui.js          # Chat panel (group + private tabs), status picker, avatar menu
+    ├── map.js         # Reads office.tmj: zoneAt, privateRoomAt, isWalkableTile, randomSpawn, findPath (route finding)
+    ├── avatar.js      # Draws the characters in code (4 directions × 3 frames); also checks looks on the server
+    ├── join.js        # Join screen: pick your look, walking preview, remembered in localStorage
+    ├── ui.js          # Sidebar (People list, invite, Chat with group + private tabs), person card (Message / Wave / Walk over), notifications
     ├── video.js       # Camera/mic, peer-to-peer calls in open space, video tiles
     ├── meeting.js     # Room calls through LiveKit (join/leave as you walk in/out)
-    └── game.js        # Phaser game: map, movement, networking, avatars, bubbles
+    └── game.js        # Phaser game: map, movement, "Walk over" autopilot, networking, avatars, bubbles, emotes
 ```
 
 ---
@@ -255,7 +265,7 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 
 ## Testing
 
-The project has **51 automated end-to-end tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
+The project has **63 automated tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
 
 ```bash
 npm test
@@ -268,6 +278,9 @@ npm test
 | `tests/video.test.js` | Peer-to-peer calls start when near and end when far; volume by distance; busy; people without a camera; leaving |
 | `tests/rooms.test.js` | Room passes refused outside the room; one LiveKit call per room at any distance; wall privacy; separate rooms; switching between LiveKit and P2P; busy |
 | `tests/screen.test.js` | Sharing only when in a call; reaches exactly the people in the call; late joiners; Chrome's stop bar; auto-stop when alone; sharing in rooms via LiveKit |
+| `tests/sidebar.test.js` | People list with status and room; search; click a name to message; unread badge; invite link |
+| `tests/avatar.test.js` | Your chosen look is what others see; walking frames; facing walls; look remembered; server rejects bad looks |
+| `tests/interactions.test.js` | Route finder (stays on walkable tiles, never cuts corners); waving (notification, 👋, no spamming); Walk over through a door; a movement key cancels it; the Walk over button on a wave notification |
 
 How the tests are built:
 - **No interference:** each test file starts its own office server on a random free port, with its own LiveKit room names, so tests never touch a running office.
@@ -308,7 +321,8 @@ How the tests are built:
 - [x] **Extra:** automated end-to-end tests (`npm test`)
 - [ ] **Pending:** GitHub Actions: run `npm test` automatically on every push
 - [x] **Step 6a:** Pixel-art office in Tiled format, with original art drawn in code
-- [ ] **Step 6b:** Walking characters + choose your look (skin, hair, shirt)
+- [x] **Step 6b:** Walking characters + choose your look (skin, hair, hairstyle, shirt)
+- [x] **Extra:** Wave at people, "Walk over" autopilot, bottom control bar, notifications
 - [ ] **Step 7:** One unique feature (e.g. focus-mode desks)
 - [ ] **Step 8:** Deploy, load-test with 30 bot players, record metrics
 
@@ -325,15 +339,38 @@ How the tests are built:
 
 ## Changelog
 
+### Wave, Walk over and UI polish
+- **Walk over** (`game.js`, `map.js`): click someone → 🚶 Walk over and your character walks there by itself. The route comes from `findPath()` in `map.js`, an **A\* search** over the map's tiles: it tries the most promising tiles first (the ones that look closest to the goal), may step diagonally but never cuts across a wall corner, and gives up if there is no way. The route is re-planned every 0.7 s, because the other person may be moving. Each frame the autopilot just "presses" the arrow keys towards the next tile, so it uses the same movement, walls and network code as you do. It stops within ~1.5 tiles and turns to face them; pressing any movement key cancels it
+- **Wave** (`server.js`, `game.js`, `ui.js`): new `wave` / `waved` / `emote` events. The server checks the person exists and allows one wave every 2 seconds per player, then notifies them and tells everyone to show a 👋 over the waver's head
+- **UI** (`index.html`, `style.css`, `ui.js`): the person card is now a white card with their face, status and room, and three actions (Message, Wave, Walk over). Mic, camera, share and status moved into a **control bar** at the bottom; the top pill only shows the room. New **notifications** (toasts) pop up above the control bar, some with a button. The People list shows each person's pixel-art face instead of a coloured letter. Name tags are rounded labels (blue for you)
+- Fix (`meeting.js`): when someone stops sharing their screen in a meeting room, the others now remove it as soon as LiveKit says it was *unpublished*, instead of waiting for the later *unsubscribed* event (which could take several seconds on a busy computer)
+- Tests: new `interactions.test.js` (6 tests); test fixes for timing on a busy machine (wait for the Share button to switch on before clicking; retry clicking a People row the moment it's redrawn; wait for your own character to stop animating); test browsers' console warnings are kept and printed when a test fails; 63 tests in total
+
+### Step 6b: avatars
+- `public/avatar.js`: draws the characters in code. A look is 4 numbers (skin, hair colour, hairstyle, shirt). From it, a sprite sheet of 4 directions × 3 frames (standing, step, other step) is drawn at 16×24 pixels: shapes first, then an automatic 1px dark outline and a soft shadow under the feet. Facing right is the left-facing frames mirrored. 720 possible looks
+- `public/join.js` + join screen: pick your look with colour swatches, see your character walk and turn around in a live preview, or press 🎲 Random. Look and name are saved in `localStorage`
+- `game.js`: every player is now two parts. An invisible round **body** (unchanged: its position is what's sent to the server and used for walls, distances and rooms) and the visible **character** standing on it, drawn 2×. A sprite sheet is made once per look and shared by everyone with that look. Characters face the direction they move and cycle the walking frames; walking into a wall turns you to face it without walking on the spot. Characters lower on the screen are drawn in front, so people overlap naturally
+- `server.js`: `join` now carries `{ name, look }`; the look is checked with the same `validLook()` the browser uses, and anything invalid becomes a random look
+- Map: the spawn area is now the whole open floor between the desks and the lounge (138 free tiles), so 20–30 people don't land on top of each other and start video calls the moment they join
+- Tests: new `avatar.test.js` (6 tests: chosen look is what others see, walking frames for you and others, facing a wall, look remembered, server validation); the Share-button test now waits for the button to update; 57 tests in total
+
+### Sidebar
+- `index.html` / `style.css`: a light sidebar on the left: a thin icon bar (People, Chat, hide panel) and a white panel. The game area starts right of it (`--sidebar-w` CSS variable) and shrinks or grows when the panel is hidden
+- **People** panel (`ui.js`): everyone online (you first) with a coloured initial, a status dot, and "Busy · Meeting Room"-style text showing status and current room (refreshed every second, rebuilt only when something changed); a search box; click someone to open the Message menu; an **Invite** card that copies the office link
+- **Chat** moved into the sidebar. Pressing Enter opens it. Messages that arrive while it's closed count as unread, with a red number on the chat icon
+- Typing in the search box never moves your avatar (like the chat box)
+- Tests: new `sidebar.test.js` (6 tests); the chat tests open the Chat panel first, like a real user; clicking on an avatar accounts for the game starting right of the sidebar; `eventually()` can print extra details on failure (used to investigate an intermittent screen-sharing test); 51 tests in total
+
 ### Step 6a: pixel-art office (Tiled map, original art)
 - `tools/draw-tiles.js` → `public/assets/office-tiles.png` + `office-tiles.json`: all the art is **drawn by code** with simple shapes (rectangles, ellipses, outlines) in one consistent bright style, and saved as a PNG by a tiny built-in encoder. About 60 objects: floors (wood, carpets, tiles, grass, path), walls with windows, desks with monitors/laptops, office chairs, sofas, armchairs, tables, ping-pong, kitchen counters, fridge, bookshelves, TV, whiteboards, plants, trees, a pond, benches. Objects bigger than a tile (a 3-tile sofa, a 2×2 tree) are cut into tiles automatically, and the JSON says which tiles make up each object
-- `tools/build-map.js` → `public/assets/office.tmj`: a 56×46 map in **Tiled** format, generated from a readable room plan. Walls are drawn in 3/4 view (dark top, then a 2-tile wall face, with windows), and the right wall tile is picked automatically for every spot. Layers: Floor, Rugs, Walls, Furniture, Decor (things on walls), **Above** (tree tops and tall plants, drawn over people). Object layers: **Zones** (named rectangles, first match wins; `private: true` for the Meeting Room and Huddle Room) and **Spawn**
-- Layout: three team areas with desk islands (people face each other across back-to-back monitors), a Meeting Room (20 seats), a Huddle Room with a sofa corner, a central sofa corner, a lounge with ping-pong, a kitchen, a lobby with reception and the front entrance, and a garden all around the building
+- `tools/build-map.js` → `public/assets/office.tmj`: a 46×38 map in **Tiled** format, generated from a readable room plan. Walls are drawn in 3/4 view (dark top, then a 2-tile wall face, with windows), and the right wall tile is picked automatically for every spot. Layers: Floor, Rugs, Walls, Furniture, Decor (things on walls), **Above** (tree tops and tall plants, drawn over people). Object layers: **Zones** (named rectangles, first match wins; `private: true` for the Meeting Room) and **Spawn**
+- Layout: three spaces, kept simple on purpose. (1) The **Meeting Room**, the only walled room, private, 20-seat table. (2) The **work area**: 20 desk seats in four groups (6 + 6 + 4 + 4) and a kitchen corner. Desks are pushed together back to back: each pair of people shares a matching computer setup (single monitor, dual monitors or laptop), with the monitors standing back to back in the middle. (3) The **lounge**: sofa corner and games corner (ping-pong). A garden with trees and a pond surrounds the building, reached through the front entrance
+- The Huddle Room from step 4 was removed to keep the office simple; any zone marked `private: true` in the map becomes its own room call again, with no code changes
 - `public/map.js`: rewritten. It now reads the Tiled file instead of a text map, and the same code runs in the browser and on the server: `zoneAt`, `privateRoomAt`, `isWalkableTile`, `randomSpawn`. Anything on the Walls or Furniture layers is solid, except tiles marked `walkable` (chairs, sofas, benches, flowers)
 - `game.js`: loads the map and tiles in `preload()`, draws each layer at 2× (16px art → 32px tiles, so speeds and call distances are unchanged), room signs come from the zones; world edges so you can't walk off the map
 - Fix (`game.js`): the camera's limits used the map size before the 2× scaling, so the camera couldn't follow you into the right and bottom parts of the office
 - `server.js`: reads the same `office.tmj`; spawn points come from the map's Spawn area
-- Tests: positions updated for the new layout; door tests check every doorway plus walking out of the front entrance into the garden, and every test walk ends against a wall or furniture, so results don't depend on how fast the (slower, headless) test browser runs; new test: desks block you, chairs don't; test servers are always shut down when the tests exit; 51 tests in total
+- Tests: positions updated for the new layout; door tests check the Meeting Room door plus walking out of the front entrance into the garden, and every test walk ends against a wall or furniture, so results don't depend on how fast the (slower, headless) test browser runs; new test: desks block you, chairs don't; test servers are always shut down when the tests exit; the Huddle Room test was removed with the room; 45 tests in total
 - Fix (`meeting.js`): starting and stopping a screen share in a room now run one after the other, so pressing Stop while the share is still starting can't leave it on
 
 ### Automated tests

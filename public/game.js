@@ -5,6 +5,10 @@ const HITBOX_RADIUS = 11;   // our avatar's collision circle (22px wide; doors a
 const SEND_INTERVAL = 50;   // send our position at most every 50ms (20 times a second)
 const BUBBLE_TIME = 4000;   // chat bubbles disappear after 4 seconds
 const PROXIMITY_CHECK_INTERVAL = 200; // check who's nearby 5 times a second (every frame is overkill)
+const WALK_FRAME_MS = 130;  // how long each walking frame shows
+const WALK_CYCLE = [1, 0, 2, 0]; // step, stand, other step, stand
+const ARRIVE_DISTANCE = 48; // "Walk over" stops this close to the person (well inside call range)
+const REPLAN_MS = 700;      // "Walk over" re-plans the route this often (the person may be moving)
 
 let playerName = "";
 
@@ -104,7 +108,7 @@ class OfficeScene extends Phaser.Scene {
     // "connect" fires on first connection AND after any reconnect, so (re)join here
     this.socket.on("connect", async () => {
       await mediaReady;
-      this.socket.emit("join", playerName);
+      this.socket.emit("join", { name: playerName, look: chosenLook() });
     });
 
     // Server sends the full list of players + recent chat when we join
@@ -163,11 +167,20 @@ class OfficeScene extends Phaser.Scene {
 
     this.socket.on("chatError", (text) => this.ui.addNotice(text));
 
+    // Someone waved at us: a notification with a shortcut to walk over to them
+    this.socket.on("waved", ({ from, name }) => {
+      this.ui.toast(`👋 ${name} waved at you`, { action: "Walk over", onAction: () => this.walkTo(from) });
+    });
+
+    // A little emoji that pops up above someone's head (e.g. when they wave)
+    this.socket.on("emote", ({ id, emoji }) => this.showEmote(id, emoji));
+
     this.socket.on("playerStatus", ({ id, status }) => {
       const player = this.players[id];
       if (!player) return;
       player.status = status; // video.js reads this: nobody calls busy people
       player.dot.setFillStyle(STATUS_COLORS[status]);
+      this.ui.refreshPeople();
     });
   }
 
@@ -175,34 +188,45 @@ class OfficeScene extends Phaser.Scene {
   addPlayer(p, isMe) {
     if (this.players[p.id]) return;
 
-    // Our own avatar gets physics (so walls stop it); others are just pictures we move
+    // Each player has two parts:
+    //  - "sprite": an invisible round body. Its position is THE position (sent to the server, used
+    //    for distances and rooms). Ours has physics, so walls and desks stop it.
+    //  - "char": the pixel-art person you see, standing on that body and drawn 2x.
     const sprite = isMe ? this.physics.add.sprite(p.x, p.y, "avatar") : this.add.sprite(p.x, p.y, "avatar");
-    sprite.setTint(p.color).setDepth(isMe ? 5 : 4);
+    sprite.setVisible(false);
 
+    const look = validLook(p.look);
+    const char = this.add.sprite(p.x, p.y, this.avatarTexture(look), "down-0").setScale(MAP_SCALE).setOrigin(0.5, 1);
+
+    // Name tag: a rounded dark pill with a status dot and the name
     const label = this.add
       .text(0, 0, isMe ? `${p.name} (you)` : p.name, {
         fontSize: "11px",
         fontFamily: "system-ui, sans-serif",
+        fontStyle: "600",
         color: "#ffffff",
-        backgroundColor: "#000000aa",
-        padding: { x: 4, y: 2 },
+        padding: { left: 16, right: 7, top: 3, bottom: 3 }, // room on the left for the dot
+        resolution: 2, // sharper text when the camera is zoomed in
       })
       .setOrigin(0.5, 1)
-      .setDepth(10);
+      .setDepth(10.1);
+    const labelBg = this.add.graphics().setDepth(10);
+    labelBg.fillStyle(isMe ? 0x3d4ad9 : 0x1f2330, 0.82);
+    labelBg.fillRoundedRect(-label.width / 2, -label.height, label.width, label.height, label.height / 2);
 
-    // Small coloured dot next to the name = status
-    const dot = this.add.circle(0, 0, 4, STATUS_COLORS[p.status] ?? STATUS_COLORS.available).setDepth(11);
-    dot.setStrokeStyle(1, 0x000000, 0.6);
+    // Small coloured dot inside the tag = status
+    const dot = this.add.circle(0, 0, 3.5, STATUS_COLORS[p.status] ?? STATUS_COLORS.available).setDepth(10.2);
 
     const player = {
-      id: p.id, name: p.name, status: p.status ?? "available",
-      sprite, label, dot, bubble: null, targetX: p.x, targetY: p.y,
+      id: p.id, name: p.name, status: p.status ?? "available", color: p.color,
+      sprite, char, look, dir: "down", walkTime: 0,
+      label, labelBg, dot, bubble: null, targetX: p.x, targetY: p.y,
     };
 
-    // Click someone else's avatar → menu with "Message"
+    // Click someone else's character → menu with "Message"
     if (!isMe) {
-      sprite.setInteractive({ useHandCursor: true });
-      sprite.on("pointerdown", (pointer) => this.ui.openPlayerMenu(this.players[p.id], pointer.event));
+      char.setInteractive({ useHandCursor: true });
+      char.on("pointerdown", (pointer) => this.ui.openPlayerMenu(this.players[p.id], pointer.event));
     }
 
     if (isMe) {
@@ -224,16 +248,47 @@ class OfficeScene extends Phaser.Scene {
     player.collider?.destroy();
     player.bubble?.destroy();
     player.sprite.destroy();
+    player.char.destroy();
     player.label.destroy();
+    player.labelBg.destroy();
     player.dot.destroy();
     delete this.players[id];
   }
 
-  // Keep the name, dot and chat bubble stuck above the avatar
+  // The sprite sheet for a look, made once and then reused by everyone with that look.
+  // Frames are named "down-0", "left-2", ... (direction-frame).
+  avatarTexture(look) {
+    const key = "avatar-" + lookKey(look);
+    if (!this.textures.exists(key)) {
+      const texture = this.textures.addCanvas(key, makeAvatarSheet(look));
+      const { W, H, DIRS, FRAMES } = AVATAR;
+      DIRS.forEach((dir, row) => {
+        for (let f = 0; f < FRAMES; f++) texture.add(`${dir}-${f}`, 0, f * W, row * H, W, H);
+      });
+    }
+    return key;
+  }
+
+  // Face the way you're going, and step through the walking frames while moving
+  animate(player, dx, dy, moving, delta) {
+    if (dx !== 0 || dy !== 0) {
+      player.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down";
+    }
+    player.walkTime = moving ? player.walkTime + delta : 0;
+    const frame = moving ? WALK_CYCLE[Math.floor(player.walkTime / WALK_FRAME_MS) % WALK_CYCLE.length] : 0;
+    player.char.setFrame(`${player.dir}-${frame}`);
+  }
+
+  // Keep the character, name, dot and chat bubble on the body
   positionTag(player) {
-    const { sprite, label, dot, bubble } = player;
-    label.setPosition(sprite.x + 5, sprite.y - 14);
-    dot.setPosition(label.x - label.width / 2 - 5, label.y - label.height / 2);
+    const { sprite, char, label, labelBg, dot, bubble } = player;
+    // The body is a circle around the feet; the character stands on it
+    char.setPosition(sprite.x, sprite.y + 12);
+    // Further down the screen = drawn in front, so people overlap correctly
+    char.setDepth(4 + sprite.y / 10000);
+    label.setPosition(sprite.x, sprite.y - 38);
+    labelBg.setPosition(label.x, label.y);
+    dot.setPosition(label.x - label.width / 2 + 9, label.y - label.height / 2);
     if (bubble) bubble.setPosition(sprite.x, label.y - label.height - 4);
   }
 
@@ -265,7 +320,7 @@ class OfficeScene extends Phaser.Scene {
   }
 
   // ---------- 3. Every frame ----------
-  update(time) {
+  update(time, delta) {
     const me = this.me;
     if (!me) return;
 
@@ -276,14 +331,28 @@ class OfficeScene extends Phaser.Scene {
       dx = (this.cursors.right.isDown || this.wasd.D.isDown ? 1 : 0) - (this.cursors.left.isDown || this.wasd.A.isDown ? 1 : 0);
       dy = (this.cursors.down.isDown || this.wasd.S.isDown ? 1 : 0) - (this.cursors.up.isDown || this.wasd.W.isDown ? 1 : 0);
     }
+    // Pressing any movement key takes back control from "Walk over"
+    if ((dx !== 0 || dy !== 0) && this.autoWalk) this.stopWalking();
+    // "Walk over": the autopilot steers instead of the keys
+    if (this.autoWalk) [dx, dy] = this.autoWalkStep(time);
+
     const velocity = new Phaser.Math.Vector2(dx, dy).normalize().scale(SPEED); // normalize so diagonal isn't faster
 
     // Corner sliding: walking straight into a wall with a doorway partly in front
     // of you nudges you sideways into the doorway, so you don't have to line up perfectly.
-    if (dx === 0 && dy !== 0) velocity.x = this.slideTowardGap(me.sprite.x, me.sprite.y, dy, "vertical");
-    if (dy === 0 && dx !== 0) velocity.y = this.slideTowardGap(me.sprite.y, me.sprite.x, dx, "horizontal");
+    if (!this.autoWalk) {
+      if (dx === 0 && dy !== 0) velocity.x = this.slideTowardGap(me.sprite.x, me.sprite.y, dy, "vertical");
+      if (dy === 0 && dx !== 0) velocity.y = this.slideTowardGap(me.sprite.y, me.sprite.x, dx, "horizontal");
+    }
 
     me.sprite.setVelocity(velocity.x, velocity.y);
+
+    // Walking animation: face the keys you press; step only if you actually moved
+    // (walking into a wall = facing it, standing still)
+    const movedSinceLastFrame = Math.abs(me.sprite.x - (me.lastX ?? me.sprite.x)) + Math.abs(me.sprite.y - (me.lastY ?? me.sprite.y)) > 0.5;
+    this.animate(me, dx, dy, (dx !== 0 || dy !== 0) && movedSinceLastFrame, delta);
+    me.lastX = me.sprite.x;
+    me.lastY = me.sprite.y;
 
     // --- Tell the server, but not every frame (that would be 60 messages/sec) ---
     const x = Math.round(me.sprite.x);
@@ -298,13 +367,85 @@ class OfficeScene extends Phaser.Scene {
     // We only get updates ~20x/sec, so snapping would look jittery. Interpolation fixes that.
     for (const player of Object.values(this.players)) {
       if (player !== me) {
+        const dx = player.targetX - player.sprite.x;
+        const dy = player.targetY - player.sprite.y;
+        const moving = Math.abs(dx) + Math.abs(dy) > 1;
         player.sprite.x = Phaser.Math.Linear(player.sprite.x, player.targetX, 0.25);
         player.sprite.y = Phaser.Math.Linear(player.sprite.y, player.targetY, 0.25);
+        this.animate(player, moving ? dx : 0, moving ? dy : 0, moving, delta);
       }
       this.positionTag(player);
     }
 
     this.updateZoneLabel();
+  }
+
+  // ---------- "Walk over" autopilot ----------
+  // Walk to another player by yourself: find a route around walls and desks (A*, in map.js),
+  // follow it tile by tile, re-plan now and then (they might move), stop right next to them.
+  walkTo(id) {
+    const target = this.players[id];
+    if (!target || id === this.selfId) return;
+    this.autoWalk = { id, path: [], plannedAt: -Infinity };
+  }
+
+  stopWalking() {
+    this.autoWalk = null;
+  }
+
+  // Returns the direction to walk this frame, as [dx, dy] (or [0, 0] when done)
+  autoWalkStep(time) {
+    const me = this.me.sprite;
+    const walk = this.autoWalk;
+    const target = this.players[walk.id];
+    if (!target) {
+      this.stopWalking();
+      return [0, 0];
+    }
+
+    // Close enough: stop and turn to face them
+    const toX = target.targetX - me.x, toY = target.targetY - me.y;
+    if (Math.hypot(toX, toY) <= ARRIVE_DISTANCE) {
+      this.stopWalking();
+      this.me.dir = Math.abs(toX) > Math.abs(toY) ? (toX < 0 ? "left" : "right") : toY < 0 ? "up" : "down";
+      return [0, 0];
+    }
+
+    // (Re-)plan the route from the tile we're on to the tile they're on
+    if (time - walk.plannedAt > REPLAN_MS || walk.path.length === 0) {
+      const tile = (v) => Math.floor(v / TILE);
+      const path = findPath(tile(me.x), tile(me.y), tile(target.targetX), tile(target.targetY));
+      walk.plannedAt = time;
+      if (!path) {
+        this.stopWalking();
+        this.ui.toast(`Can't find a way to ${target.name}`);
+        return [0, 0];
+      }
+      walk.path = path;
+    }
+
+    // Head for the middle of the next tile on the route; once there, aim for the one after
+    let [col, row] = walk.path[0];
+    let wx = col * TILE + TILE / 2, wy = row * TILE + TILE / 2;
+    if (Math.hypot(wx - me.x, wy - me.y) < 4) {
+      walk.path.shift();
+      if (walk.path.length === 0) return [Math.sign(toX), Math.sign(toY)];
+      [col, row] = walk.path[0];
+      wx = col * TILE + TILE / 2;
+      wy = row * TILE + TILE / 2;
+    }
+    const dx = wx - me.x, dy = wy - me.y;
+    // Small differences count as 0, so we walk straight instead of wobbling
+    return [Math.abs(dx) > 2 ? Math.sign(dx) : 0, Math.abs(dy) > 2 ? Math.sign(dy) : 0];
+  }
+
+  // An emoji above someone's head that floats up and fades away
+  showEmote(id, emoji) {
+    const player = this.players[id];
+    if (!player) return;
+    const { x, y } = player.sprite;
+    const text = this.add.text(x, y - 56, emoji, { fontSize: "26px" }).setOrigin(0.5).setDepth(13);
+    this.tweens.add({ targets: text, y: y - 90, alpha: 0, duration: 2000, ease: "Sine.easeOut", onComplete: () => text.destroy() });
   }
 
   // ---------- Helpers ----------
@@ -357,9 +498,10 @@ class OfficeScene extends Phaser.Scene {
   updateOnlineCount() {
     const count = Object.keys(this.players).length;
     document.getElementById("online-count").textContent = `${count} online`;
+    this.ui.refreshPeople();
   }
 
-  // The avatar is drawn in code (a circle tinted per player)
+  // The invisible round body every player has (see addPlayer)
   makeTextures() {
     const g = this.make.graphics({ x: 0, y: 0, add: false });
     g.fillStyle(0xffffff).fillCircle(14, 14, 12);
@@ -377,6 +519,9 @@ document.getElementById("join-form").addEventListener("submit", (e) => {
 
   document.getElementById("join-screen").classList.add("hidden");
   document.getElementById("hud").classList.remove("hidden");
+  document.getElementById("controls").classList.remove("hidden");
+  document.getElementById("sidebar").classList.remove("hidden");
+  document.body.classList.add("in-office"); // makes room for the sidebar (see style.css)
 
   // Saved on window so you can inspect it in the browser console (and tests can too)
   window.game = new Phaser.Game({
