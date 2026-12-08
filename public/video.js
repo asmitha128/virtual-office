@@ -22,13 +22,27 @@ const MAX_PEERS = 6;             // peer-to-peer gets heavy beyond ~6 calls per 
 // address, so the other browser knows where to send video.
 const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
+// The 3 fixed slots in every peer-to-peer call (see fillSlots)
+const SLOT_AUDIO = 0;
+const SLOT_CAMERA = 1;
+const SLOT_SCREEN = 2;
+
+// If you're sharing and stop being in any call, sharing stops after this long.
+// (Not instantly: walking from a hallway chat into a meeting room briefly leaves
+// you in no call while the room call connects.)
+const SHARE_GRACE_MS = 5000;
+
 function initVideo(socket, scene) {
   const strip = document.getElementById("video-strip");
   const micBtn = document.getElementById("mic-btn");
   const camBtn = document.getElementById("cam-btn");
+  const shareBtn = document.getElementById("share-btn");
+  const stage = document.getElementById("screen-stage");
 
-  const peers = {}; // other player's id -> { pc, tile, video, stream, queue }
+  const peers = {}; // other player's id -> { pc, tile, video, stream, screenStream, queue }
   let localStream = null;
+  let screenTrack = null; // our screen while we're sharing, otherwise null
+  let notInCallSince = 0; // while sharing: when we stopped being in any call (0 = we're in one)
 
   // Make video tiles smaller as more people join, so 20 fit on screen
   new MutationObserver(() => {
@@ -74,10 +88,115 @@ function initVideo(socket, scene) {
     camBtn.disabled = !video;
     micBtn.classList.toggle("off", !!audio && !audio.enabled);
     camBtn.classList.toggle("off", !!video && !video.enabled);
+    shareBtn.textContent = screenTrack ? "⏹ Stop sharing" : "🖥️ Share screen";
+    shareBtn.classList.toggle("off", !!screenTrack);
+
+    // You can only START sharing when someone could see it (you can always stop)
+    const supported = !!navigator.mediaDevices?.getDisplayMedia; // e.g. phones can't share
+    shareBtn.disabled = !supported || (!screenTrack && !inACall());
+    shareBtn.title = !supported
+      ? "Your browser can't share its screen"
+      : shareBtn.disabled
+        ? "Walk up to someone, or into a meeting room, to share your screen"
+        : "";
+  }
+
+  // Are we in a call? Either with someone nearby, or in a meeting room's call
+  // (in a room you can share even before anyone else arrives).
+  function inACall() {
+    return Object.keys(peers).length > 0 || meeting.room !== null;
+  }
+
+  // Runs every 200ms: keep the button right, and stop sharing to nobody
+  function checkSharing() {
+    updateButtons();
+    if (!screenTrack || inACall()) {
+      notInCallSince = 0;
+      return;
+    }
+    if (!notInCallSince) notInCallSince = Date.now();
+    if (Date.now() - notInCallSince >= SHARE_GRACE_MS) {
+      notInCallSince = 0;
+      stopShare();
+      scene.ui.addNotice("Screen sharing stopped: you're not in a call with anyone.");
+    }
   }
 
   micBtn.addEventListener("click", () => { toggleTrack("audio"); micBtn.blur(); });
   camBtn.addEventListener("click", () => { toggleTrack("video"); camBtn.blur(); });
+  shareBtn.addEventListener("click", () => {
+    if (screenTrack) stopShare();
+    else if (inACall()) startShare();
+    shareBtn.blur();
+  });
+
+  // ---------- Screen sharing ----------
+  // Your screen goes to everyone you're in a call with: nearby people (peer-to-peer)
+  // and everyone in your meeting room (LiveKit).
+  async function startShare() {
+    try {
+      const display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+      screenTrack = display.getVideoTracks()[0];
+    } catch (err) {
+      console.warn("Screen share cancelled:", err.name); // e.g. you pressed Cancel in the picker
+      return;
+    }
+    screenTrack.contentHint = "detail";               // sharp text matters more than smooth motion
+    screenTrack.addEventListener("ended", stopShare); // Chrome's own "Stop sharing" bar
+    updateButtons();
+
+    // Put the screen into every current call's reserved screen slot
+    for (const [id, peer] of Object.entries(peers)) {
+      run(id, peer, async () => {
+        const slot = peer.pc.getTransceivers()[SLOT_SCREEN];
+        if (!slot || !screenTrack) return;
+        await slot.sender.replaceTrack(screenTrack);
+        send(id, { type: "screen", on: true });
+      });
+    }
+    meeting.publishScreen(screenTrack);
+  }
+
+  function stopShare() {
+    if (!screenTrack) return;
+    const track = screenTrack;
+    screenTrack = null;
+    for (const [id, peer] of Object.entries(peers)) {
+      run(id, peer, async () => {
+        await peer.pc.getTransceivers()[SLOT_SCREEN]?.sender.replaceTrack(null);
+        send(id, { type: "screen", on: false });
+      });
+    }
+    meeting.unpublishScreen(track);
+    track.stop();
+    updateButtons();
+  }
+
+  // The big panel showing other people's shared screens. Click one for fullscreen.
+  function showScreen(key, name) {
+    let el = [...stage.children].find((c) => c.dataset.key === key);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "screen-tile";
+      el.dataset.key = key;
+      el.title = "Click for fullscreen";
+      const video = document.createElement("video");
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = true; // screens carry no sound here
+      const label = document.createElement("span");
+      label.className = "video-name";
+      label.textContent = `🖥️ ${name}'s screen`;
+      el.append(video, label);
+      el.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()));
+      stage.append(el);
+    }
+    return el.querySelector("video");
+  }
+
+  function hideScreen(key) {
+    [...stage.children].find((c) => c.dataset.key === key)?.remove();
+  }
 
   // ---------- 2. Video tiles on screen ----------
   function addTile(id, name, isMe) {
@@ -106,12 +225,13 @@ function initVideo(socket, scene) {
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const name = scene.players[id]?.name ?? "Someone";
     const { tile, video } = addTile(id, name, false);
-    const stream = new MediaStream();
+    const stream = new MediaStream();       // their mic + camera
+    const screenStream = new MediaStream(); // their screen (when they share)
     video.srcObject = stream;
 
     // queue: signal messages for one call are handled strictly one after another.
     // (WebRTC breaks if e.g. a "candidate" is processed before the "offer" is finished.)
-    const peer = { pc, tile, video, stream, queue: Promise.resolve() };
+    const peer = { pc, tile, video, stream, screenStream, queue: Promise.resolve() };
     peers[id] = peer;
 
     // Our browser found a possible network route → send it to the other side
@@ -119,10 +239,22 @@ function initVideo(socket, scene) {
       if (e.candidate) send(id, { type: "candidate", candidate: e.candidate.toJSON() });
     };
 
-    // Their audio/video arrived → show it in their tile
+    // Their audio/video arrived. Which slot it came in tells us what it is.
     pc.ontrack = (e) => {
-      stream.addTrack(e.track);
-      tile.classList.toggle("has-video", stream.getVideoTracks().length > 0);
+      const slot = pc.getTransceivers().indexOf(e.transceiver);
+      if (slot === SLOT_SCREEN) {
+        screenStream.addTrack(e.track); // shown when they tell us they're sharing
+      } else {
+        stream.addTrack(e.track);
+        if (slot === SLOT_CAMERA) {
+          // The camera slot always exists, even for people without a camera, so only
+          // show video once frames actually arrive ("muted" = nothing arriving yet)
+          const update = () => tile.classList.toggle("has-video", !e.track.muted);
+          e.track.addEventListener("unmute", update);
+          e.track.addEventListener("mute", update);
+          update();
+        }
+      }
     };
 
     // The connection broke for good (e.g. network change) → clean up
@@ -134,23 +266,39 @@ function initVideo(socket, scene) {
     return peer;
   }
 
-  // Send our mic/camera on this call. With no camera/mic, ask to *receive* only.
-  function addLocalMedia(pc) {
-    if (localStream) {
-      localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
-    } else if (pc.getTransceivers().length === 0) {
-      pc.addTransceiver("audio", { direction: "recvonly" });
-      pc.addTransceiver("video", { direction: "recvonly" });
+  // Every call has 3 fixed "slots" (transceivers), always in this order:
+  //   0 = microphone, 1 = camera, 2 = screen (empty until someone shares)
+  // Reserving the screen slot from the start means sharing later is just
+  // "put the screen in slot 2" (replaceTrack): no need to renegotiate the call.
+  // An empty slot (no mic, no camera, not sharing) simply sends nothing.
+
+  function myTrackFor(slot) {
+    if (slot === SLOT_AUDIO) return localStream?.getAudioTracks()[0] ?? null;
+    if (slot === SLOT_CAMERA) return localStream?.getVideoTracks()[0] ?? null;
+    return screenTrack;
+  }
+
+  // Both sides: put our tracks into the slots
+  async function fillSlots(pc) {
+    const slots = pc.getTransceivers();
+    for (const slot of [SLOT_AUDIO, SLOT_CAMERA, SLOT_SCREEN]) {
+      if (!slots[slot]) continue;
+      slots[slot].direction = "sendrecv";
+      await slots[slot].sender.replaceTrack(myTrackFor(slot));
     }
   }
 
-  // We start the call: create an "offer" describing what media we can send/receive
+  // We start the call: create the 3 slots, then an "offer" describing them
   function call(id) {
     const peer = createPeer(id);
-    addLocalMedia(peer.pc);
     run(id, peer, async () => {
+      peer.pc.addTransceiver("audio", { direction: "sendrecv" });
+      peer.pc.addTransceiver("video", { direction: "sendrecv" });
+      peer.pc.addTransceiver("video", { direction: "sendrecv" });
+      await fillSlots(peer.pc);
       await peer.pc.setLocalDescription(await peer.pc.createOffer());
       send(id, { type: "offer", sdp: peer.pc.localDescription.toJSON() });
+      if (screenTrack) send(id, { type: "screen", on: true }); // already sharing when they walked up
     });
   }
 
@@ -159,6 +307,7 @@ function initVideo(socket, scene) {
     if (!peer) return;
     peer.pc.close();
     peer.tile.remove();
+    hideScreen(`p2p-${id}`);
     delete peers[id];
     if (notifyOther) send(id, { type: "hangup" });
   }
@@ -194,14 +343,19 @@ function initVideo(socket, scene) {
 
     run(from, peer, async () => {
       if (data.type === "offer") {
-        await pc.setRemoteDescription(data.sdp);
-        addLocalMedia(pc); // after the offer, so our tracks reuse the slots it created
+        await pc.setRemoteDescription(data.sdp); // this creates the 3 slots on our side
+        await fillSlots(pc);
         await pc.setLocalDescription(await pc.createAnswer());
         send(from, { type: "answer", sdp: pc.localDescription.toJSON() });
+        if (screenTrack) send(from, { type: "screen", on: true });
       } else if (data.type === "answer") {
         await pc.setRemoteDescription(data.sdp);
       } else if (data.type === "candidate") {
         await pc.addIceCandidate(data.candidate);
+      } else if (data.type === "screen") {
+        // They started/stopped sharing: show/hide their screen
+        if (data.on) showScreen(`p2p-${from}`, scene.players[from]?.name ?? "Someone").srcObject = peer.screenStream;
+        else hideScreen(`p2p-${from}`);
       } else if (data.type === "hangup") {
         closePeer(from, false);
       }
@@ -221,6 +375,7 @@ function initVideo(socket, scene) {
 
     // In a private room → the LiveKit meeting call handles everything (busy = stay out)
     meeting.setRoom(myRoom && me.status !== "busy" ? myRoom : null);
+    checkSharing();
 
     for (const [id, player] of Object.entries(scene.players)) {
       if (id === scene.selfId) continue;
@@ -257,6 +412,9 @@ function initVideo(socket, scene) {
   // The meeting-room call (LiveKit) shares our camera and tile helpers
   const meeting = initMeeting(socket, scene, {
     getLocalStream: () => localStream,
+    getScreenTrack: () => screenTrack,
+    showScreen,
+    hideScreen,
     addTile,
     notice: (text) => scene.ui.addNotice(text),
   });

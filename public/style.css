@@ -226,3 +226,24 @@ body {
   text-align: left;
 }
 #player-menu button:hover { background: #5a52e0; }
+
+/* ---------- Shared screens (bottom-right) ---------- */
+#screen-stage {
+  position: fixed; right: 12px; bottom: 12px;
+  width: min(48vw, 720px);
+  display: flex; flex-direction: column; gap: 8px;
+  z-index: 6;
+}
+#screen-stage:empty { display: none; }
+
+.screen-tile {
+  position: relative;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  cursor: zoom-in;
+}
+.screen-tile video { display: block; width: 100%; max-height: 45vh; object-fit: contain; }
+.screen-tile:fullscreen { cursor: zoom-out; }
+.screen-tile:fullscreen video { max-height: 100vh; height: 100%; }

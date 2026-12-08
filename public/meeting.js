@@ -12,7 +12,7 @@
 const RETRY_AFTER_FAILURE_MS = 5000;
 
 function initMeeting(socket, scene, media) {
-  // media = helpers from video.js: { getLocalStream, addTile, notice }
+  // media = helpers from video.js: { getLocalStream, getScreenTrack, showScreen, hideScreen, addTile, notice }
   const { Room, RoomEvent, Track } = LivekitClient;
 
   let room = null;       // the LiveKit connection, or null
@@ -101,6 +101,9 @@ function initMeeting(socket, scene, media) {
         console.warn("Could not publish", track.kind, err);
       }
     }
+
+    // Already sharing our screen when we walked in? Share it here too.
+    if (media.getScreenTrack()) await publishScreen(media.getScreenTrack());
     return true;
   }
 
@@ -130,6 +133,7 @@ function initMeeting(socket, scene, media) {
 
   function removeTile(identity) {
     tiles[identity]?.tile.remove();
+    media.hideScreen(`lk-${identity}`);
     delete tiles[identity];
   }
 
@@ -140,12 +144,20 @@ function initMeeting(socket, scene, media) {
   // Someone's audio or video arrived → play it in their tile
   function onTrackSubscribed(track, publication, participant) {
     const t = ensureTile(participant);
+    if (publication.source === Track.Source.ScreenShare) {
+      track.attach(media.showScreen(`lk-${participant.identity}`, participant.name || "Someone"));
+      return;
+    }
     track.attach(t.video); // audio and video both go into the same <video> element
     if (track.kind === Track.Kind.Video) t.tile.classList.add("has-video");
   }
 
   function onTrackUnsubscribed(track, publication, participant) {
     track.detach();
+    if (publication.source === Track.Source.ScreenShare) {
+      media.hideScreen(`lk-${participant.identity}`);
+      return;
+    }
     if (track.kind === Track.Kind.Video) tiles[participant.identity]?.tile.classList.remove("has-video");
   }
 
@@ -157,8 +169,29 @@ function initMeeting(socket, scene, media) {
     });
   }
 
+  // Screen sharing in the room call (called by video.js when you start/stop sharing)
+  async function publishScreen(track) {
+    if (!room) return; // not in a room right now; join() shares it if we walk in later
+    try {
+      await room.localParticipant.publishTrack(track, { source: Track.Source.ScreenShare });
+    } catch (err) {
+      console.warn("Could not share screen in the meeting:", err);
+    }
+  }
+
+  async function unpublishScreen(track) {
+    if (!room) return;
+    try {
+      await room.localParticipant.unpublishTrack(track, false);
+    } catch (err) {
+      console.warn("Could not stop screen share in the meeting:", err);
+    }
+  }
+
   return {
     setRoom,
+    publishScreen,
+    unpublishScreen,
     leaveNow: () => setRoom(null),
     get participantCount() {
       return room ? room.remoteParticipants.size + 1 : 0;

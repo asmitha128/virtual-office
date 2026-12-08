@@ -2,13 +2,14 @@
 
 A small browser-based virtual office for teams of 20–30 people. Everyone gets an avatar on a 2D office map and walks around in real time. **Walk up to someone and a video call starts automatically; walk away and it ends**, just like stopping by a colleague's desk.
 
-> **Status:** Step 4 of 8 done. Movement, group and private chat, status, proximity video/audio, and private meeting rooms (via a LiveKit media server) work. See the [Roadmap](#roadmap).
+> **Status:** Step 5 of 8 done. Movement, group and private chat, status, proximity video/audio, private meeting rooms (via a LiveKit media server) and screen sharing work. See the [Roadmap](#roadmap).
 
 ## Features
 
 - Walk around a shared office with arrow keys or WASD; walls and desks block you
 - **Proximity video & audio:** within ~4 tiles of someone, you see and hear them; the closer you are, the louder they are; move ~5 tiles away and the call ends
 - **Private rooms for big meetings:** everyone inside the Meeting Room (or the Huddle Room) is in one call, however far apart they stand. Room calls run through a **LiveKit media server**, so large meetings don't overload anyone's laptop. Whoever is talking gets a green outline, and tiles shrink as more people join. Walls give privacy: nobody outside can hear in, even standing right by the wall. The top bar shows e.g. **🔒 Meeting Room · 3 here**
+- **Screen sharing:** 🖥️ shares your screen with everyone you're in a call with, nearby people or your whole meeting room. Shared screens appear in a large panel; click for fullscreen. People who walk up (or into the room) while you're sharing see it straight away
 - Mic and camera on/off buttons; people without a camera can still see and hear others
 - Busy people get no calls
 - See everyone else move live, with name labels
@@ -111,6 +112,25 @@ sequenceDiagram
 
 The **access token** is a signed pass (a JWT) made with a secret only our server knows. The browser can't make or change one, so nobody can join a room's call without actually walking into the room.
 
+### How screen sharing works
+
+Your screen goes to **everyone you're currently in a call with**, using the same two paths as video:
+
+- **In a room (LiveKit):** the screen is published as an extra track with source *ScreenShare*; LiveKit forwards it to everyone in the room. Walking into a room while sharing publishes it there automatically.
+- **In open space (peer-to-peer):** adding a new track to a running call would normally require **renegotiating** the call (a new offer/answer). If both people did that at the same moment, the negotiations would collide. Instead, every call is created with **three fixed slots**, always in the same order:
+
+  | Slot | Carries |
+  |---|---|
+  | 0 | Microphone |
+  | 1 | Camera |
+  | 2 | **Screen** (empty until someone shares) |
+
+  Sharing just puts the screen into slot 2 with `replaceTrack()`, so no renegotiation is needed. A small `screen` signal message tells the other side to show or hide the panel. The receiver knows which incoming track is which from its slot number. An empty slot (no camera, not sharing) simply sends nothing.
+
+**Who can share:** only someone who's in a call, meaning next to someone in open space, or inside a meeting room (even before others arrive, to get set up). Otherwise the button is disabled with a hint. If you're sharing and end up in no call at all (everyone walked away, or you walked off alone), sharing **stops automatically after 5 seconds**, with a note in chat. The grace period covers the moment when walking from a hallway chat into a meeting room briefly leaves you between calls. (Even without the button rule, a screen could only ever reach people you're in a call with, because it travels inside those calls.)
+
+Sharing also stops when you click **Stop sharing** or Chrome's own "Stop sharing" bar. The screen track is marked `contentHint = "detail"`, so the encoder keeps text sharp rather than motion smooth.
+
 ### How proximity video works
 
 **WebRTC** lets two browsers send video and audio **directly to each other**. Our server never touches the video, which keeps it cheap to run. But before two browsers can talk directly, they need to swap a few setup messages, and they can only do that through the server. This exchange is called **signaling**.
@@ -166,7 +186,7 @@ sequenceDiagram
 | `setStatus` | client → server | `"available"`, `"busy"` or `"away"` | Change my status |
 | `playerStatus` | server → all | `{ id, status }` | Someone's status changed |
 | `roomToken` | client → server (with reply) | `"m"` or `"h"` → `{ url, token, roomName }` or `{ error }` | Ask for a LiveKit pass for the room you're standing in |
-| `signal` | client → server | `{ to, data }` | WebRTC setup message for one player (`data.type`: `offer`, `answer`, `candidate` or `hangup`) |
+| `signal` | client → server | `{ to, data }` | WebRTC message for one player (`data.type`: `offer`, `answer`, `candidate`, `screen` or `hangup`) |
 | `signal` | server → one client | `{ from, data }` | The same message, delivered to that player only |
 | `playerLeft` | server → all | `id` | Someone disconnected |
 
@@ -249,7 +269,7 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 - [x] **Step 3:** Proximity video/audio with WebRTC (connect when near, hang up when far)
 - [x] **Extra:** Private messages (click an avatar → Message)
 - [x] **Step 4:** Private rooms: everyone in the room hears each other; walls give privacy
-- [ ] **Step 5:** Screen sharing
+- [x] **Step 5:** Screen sharing (peer-to-peer and in rooms)
 - [ ] **Step 6:** Real pixel-art map made in Tiled + walking animations
 - [ ] **Step 7:** One unique feature (e.g. focus-mode desks)
 - [ ] **Step 8:** Deploy, load-test with 30 bot players, record metrics
@@ -266,6 +286,13 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 - **Camera needs HTTPS** on anything other than `localhost`, which deployment will provide.
 
 ## Changelog
+
+### Step 5: screen sharing
+- `video.js`: Share/Stop button; screen capture with `getDisplayMedia`; peer-to-peer calls now always have three fixed slots (mic, camera, screen) so sharing never renegotiates a call; `screen` signal to show/hide; anyone you start a call with while sharing gets your screen; shared-screen panel with click-for-fullscreen; "no camera" icon now depends on whether video frames actually arrive
+- `meeting.js`: publishes/unpublishes the screen in room calls (also when walking in while sharing); shows other people's shared screens
+- `index.html` / `style.css`: Share button, shared-screen panel
+- Tested with 4 browsers: open space, late joiner, Chrome's stop bar, sharing into and inside a room, cancelling the picker, plus a person with no camera
+- Sharing rules: the button only works when you're in a call (nearby person or meeting room); sharing auto-stops 5 seconds after you're in no call, with a chat notice
 
 ### Meeting rooms through LiveKit (20-person meetings)
 - `meeting.js` (new): joins the room's LiveKit call when you walk in and leaves when you walk out (one join/leave at a time, always ending in the right room); publishes camera + mic with simulcast; adaptive stream and dynacast to save bandwidth; green outline on whoever is speaking; clear notice and retry if LiveKit is unreachable
