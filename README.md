@@ -197,7 +197,10 @@ sequenceDiagram
 ```
 ashproj/
 ├── server.js          # Node server: Express (files) + Socket.io (real-time)
-├── package.json       # Project info + dependencies + "npm start" script
+├── package.json       # Project info, dependencies, and the start/dev/test scripts
+├── tests/             # Automated end-to-end tests (npm test)
+│   ├── helpers.js     # Starts servers, opens browsers, controls test players
+│   └── *.test.js      # movement, chat, video, rooms, screen
 └── public/            # Everything the browser loads
     ├── index.html     # Page: join screen, HUD, loads the scripts
     ├── style.css      # Styling for join screen and HUD
@@ -225,6 +228,8 @@ npm start       # start the server
 npm run dev     # same, but restarts automatically whenever you save a file
 ```
 
+Run the automated tests with `npm test` (see [Testing](#testing)).
+
 Open **http://localhost:3000** in two or more browser tabs, join with different names, and walk around with arrow keys or WASD. Allow camera and microphone access when asked, then walk two avatars next to each other to start a video call.
 
 ### Configuration
@@ -239,6 +244,28 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 > Tip: with two tabs on one laptop you'll hear echo. Mute one tab's mic, or test with a friend on another laptop on the same Wi-Fi (open `http://<your-laptop-ip>:3000`; browsers only allow the camera on `localhost` or HTTPS, so on another laptop the camera works only after deployment).
 
 ---
+
+## Testing
+
+The project has **48 automated end-to-end tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
+
+```bash
+npm test
+```
+
+| Test file | What it checks |
+|---|---|
+| `tests/movement.test.js` | Players see each other move; walls; walking through every door off-centre (corner sliding); leaving |
+| `tests/chat.test.js` | Group chat and bubbles; typing doesn't move you; XSS-safe rendering; anti-spam; history and statuses for late joiners; private messages reach only the recipient |
+| `tests/video.test.js` | Peer-to-peer calls start when near and end when far; volume by distance; busy; people without a camera; leaving |
+| `tests/rooms.test.js` | Room passes refused outside the room; one LiveKit call per room at any distance; wall privacy; separate rooms; switching between LiveKit and P2P; busy |
+| `tests/screen.test.js` | Sharing only when in a call; reaches exactly the people in the call; late joiners; Chrome's stop bar; auto-stop when alone; sharing in rooms via LiveKit |
+
+How the tests are built:
+- **No interference:** each test file starts its own office server on a random free port, with its own LiveKit room names, so tests never touch a running office.
+- **LiveKit:** tests use a running LiveKit server if there is one, otherwise start a temporary one. If LiveKit isn't installed, the room tests are **skipped** with a message saying why.
+- **No fixed waits:** tests wait *until* something is true (e.g. "Asha is connected to Ravi", up to 10 s) instead of sleeping a fixed time, so they're fast and don't fail randomly on a slow machine.
+- Built with Node's built-in test runner (`node:test`) and `puppeteer-core`, which drives the installed Google Chrome (set `CHROME_PATH` if it's somewhere unusual).
 
 ## Design decisions
 
@@ -286,6 +313,10 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 - **Camera needs HTTPS** on anything other than `localhost`, which deployment will provide.
 
 ## Changelog
+
+### Automated tests
+- `tests/`: 48 end-to-end tests across movement, chat, peer-to-peer video, LiveKit rooms and screen sharing, using `node:test` and `puppeteer-core`; `npm test` runs them all (about 1.5 minutes)
+- `server.js`: prints the actual port it's listening on, so tests can use `PORT=0` (any free port)
 
 ### Step 5: screen sharing
 - `video.js`: Share/Stop button; screen capture with `getDisplayMedia`; peer-to-peer calls now always have three fixed slots (mic, camera, screen) so sharing never renegotiates a call; `screen` signal to show/hide; anyone you start a call with while sharing gets your screen; shared-screen panel with click-for-fullscreen; "no camera" icon now depends on whether video frames actually arrive

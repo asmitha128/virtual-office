@@ -186,4 +186,5 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(PORT, () => console.log(`Office running at http://localhost:${PORT}`));
+// PORT=0 means "any free port" (used by the tests), so print the port we actually got
+server.listen(PORT, () => console.log(`Office running at http://localhost:${server.address().port}`));
