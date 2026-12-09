@@ -252,8 +252,14 @@ for (const [variant, seed] of [["", 1], ["Dual", 2], ["Laptop", 3]]) {
       g.hline(6, 8, 4, C.mon); g.rect(7, 9, 2, 1, C.mon);
       g.box(1, 10, 7, 6, C.monBack, C.mon); g.box(8, 10, 7, 6, C.monBack, C.mon);
     } else {
-      g.box(3, 6, 10, 3, "#d3d8df", "#8e96a3");
-      g.box(4, 9, 8, 6, "#c9ced6", "#8e96a3"); g.ellipse(8, 12, 1.5, 1.5, C.white);
+      // The open lid stands upright at the far edge of the desk, so from this side we see its
+      // back (with a logo) standing up, hiding the keyboard; only the base's corners peek out
+      g.rect(3, 7, 10, 2, "#aab1bc");                 // base, sticking out either side of the lid
+      g.box(4, 3, 8, 10, "#c9ced6", "#7d8593");        // back of the lid, upright
+      g.hline(5, 4, 6, "#dde1e7");                     // light catching its top edge
+      g.ellipse(8, 8, 1.5, 1.5, C.white);              // logo
+      g.hline(4, 13, 8, "#6d7480");                    // hinge
+      g.hline(4, 14, 8, C.deskEdge);                   // its shadow on the desk
     }
     if (variant !== "Laptop") { g.rect(5, 4, 6, 1, C.key); g.px(3, 4, C.key); }
   });

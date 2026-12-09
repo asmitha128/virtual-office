@@ -38,7 +38,7 @@ async function eventually(fn, { timeout = 10000, interval = 200, message = "cond
   throw new Error(
     `Timed out after ${timeout}ms waiting for: ${message}` +
       (lastError ? ` (last error: ${lastError.message})` : ` (last value: ${JSON.stringify(last)})`) +
-      (details ? `\n  details: ${await details().catch((e) => e.message)}` : "")
+      (details ? `\n  details: ${JSON.stringify(await details().catch((e) => e.message))}` : "")
   );
 }
 

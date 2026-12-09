@@ -25,12 +25,12 @@ describe("Movement", { timeout: 120000 }, () => {
   });
 
   it("when one player walks, the other sees them arrive at the same spot", async () => {
-    await asha.moveTo(at(22, 19)); // the open floor between the desks and the lounge
+    await asha.moveTo(at(22, 15)); // the open floor between the desks and the lounge
     await asha.walk("d", 600); // walk right
     const where = await asha.position();
     // Headless Chrome runs slower than real (≈45 fps), so only check that she clearly moved:
     // the exact distance isn't what this test is about
-    assert.ok(where.x > at(22, 19)[0] + 24, `Asha should have moved right, got (${where.x}, ${where.y})`);
+    assert.ok(where.x > at(22, 15)[0] + 24, `Asha should have moved right, got (${where.x}, ${where.y})`);
     await eventually(
       async () => {
         const seen = await ravi.seesAt("Asha");
@@ -41,28 +41,28 @@ describe("Movement", { timeout: 120000 }, () => {
   });
 
   it("walls stop you", async () => {
-    await asha.moveTo([400, 280]); // Meeting Room, just below the top wall (rows 5–7 are wall)
+    await asha.moveTo([400, 176]); // Meeting Room, just below the top wall (rows 2–4 are wall)
     await asha.walk("ArrowUp", 600);
     const where = await asha.position();
-    assert.ok(where.y >= 8 * 32 + 10, `should stop at the wall, got y=${where.y}`);
+    assert.ok(where.y >= 5 * 32 + 10, `should stop at the wall, got y=${where.y}`);
     assert.equal(where.x, 400, "should not slide sideways along a solid wall");
   });
 
   it("desks stop you, but you can sit on a chair", async () => {
-    await asha.moveTo(at(30, 15));   // below a desk group (chair in row 13, desks in rows 11–12)
+    await asha.moveTo(at(5, 20));    // below a desk group (chair in row 19, desks in rows 17–18)
     await asha.walk("ArrowUp", 1000);
     const where = await asha.position();
-    assert.ok(where.y > 13 * 32 && where.y < 14 * 32, `should end up on the chair, got y=${where.y}`);
+    assert.ok(where.y > 19 * 32 && where.y < 20 * 32, `should end up on the chair, got y=${where.y}`);
   });
 
   // Each start position overlaps the wall beside a doorway: corner sliding should
   // nudge you into the doorway instead of leaving you stuck against the wall.
   // Every walk ends against a wall or furniture, so walking speed doesn't change the result.
   const doors = [
-    ["Meeting Room door from outside, against its left edge", [357, 624], "ArrowUp", 2000, "m"],
-    ["Meeting Room door from outside, against its right edge", [443, 624], "ArrowUp", 2000, "m"],
-    ["leaving the Meeting Room, against the left edge", [357, 496], "ArrowDown", 2000, "office"],
-    ["out of the front entrance into the garden", [944, 816], "ArrowDown", 3000, "garden"],
+    ["Meeting Room door from outside, against its left edge", [261, 464], "ArrowUp", 2000, "m"],
+    ["Meeting Room door from outside, against its right edge", [347, 464], "ArrowUp", 2000, "m"],
+    ["leaving the Meeting Room, against the left edge", [261, 336], "ArrowDown", 2000, "office"],
+    ["out of the front entrance into the garden", [816, 720], "ArrowDown", 3000, "garden"],
   ];
 
 

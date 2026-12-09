@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { at, sleep, eventually, startOffice, joinOffice } = require("./helpers");
-const { loadOfficeMap, findPath, isWalkableTile, seatAt, seatsIn } = require("../public/map.js");
+const { loadOfficeMap, findPath, isWalkableTile, seatAt, seatsIn, PRIVATE_ROOMS, ZONE_NAMES } = require("../public/map.js");
 
 describe("Map: routes and seats", () => {
   before(() => {
@@ -13,10 +13,10 @@ describe("Map: routes and seats", () => {
   });
 
   it("finds a route from the corridor into the Meeting Room, only over walkable tiles", () => {
-    const route = findPath(22, 19, 10, 9);
+    const route = findPath(22, 15, 10, 6);
     assert.ok(route, "expected a route");
-    assert.deepEqual(route.at(-1), [10, 9], "ends where we asked");
-    let [c, r] = [22, 19];
+    assert.deepEqual(route.at(-1), [10, 6], "ends where we asked");
+    let [c, r] = [22, 15];
     for (const [nc, nr] of route) {
       assert.ok(isWalkableTile(nc, nr), `tile ${nc},${nr} is not walkable`);
       assert.ok(Math.abs(nc - c) <= 1 && Math.abs(nr - r) <= 1, "one step at a time");
@@ -27,16 +27,25 @@ describe("Map: routes and seats", () => {
   });
 
   it("returns null when the goal is inside a wall", () => {
-    assert.equal(findPath(22, 19, 5, 10), null);
+    assert.equal(findPath(22, 15, 15, 7), null);
   });
 
   it("knows the seats: which way you face on each, and the 20 chairs in the Meeting Room", () => {
-    assert.equal(seatAt(7, 11), "down"); // chair above the meeting table
-    assert.equal(seatAt(7, 13), "up");   // chair below it
-    assert.equal(seatAt(21, 11), "right"); // kitchen stools face the table between them
-    assert.equal(seatAt(23, 11), "left");
-    assert.equal(seatAt(22, 19), null);  // plain floor
+    assert.equal(seatAt(7, 7), "down"); // chair above the meeting table
+    assert.equal(seatAt(7, 9), "up");   // chair below it
+    assert.equal(seatAt(16, 19), "right"); // kitchen stools face the table between them
+    assert.equal(seatAt(18, 19), "left");
+    assert.equal(seatAt(22, 15), null);  // plain floor
     assert.equal(seatsIn("m").length, 20);
+  });
+
+  it("has three more meeting rooms next to it, 12 seats each, every seat reachable", () => {
+    assert.deepEqual(PRIVATE_ROOMS, ["m", "sky", "orchid", "pebble"]);
+    for (const id of ["sky", "orchid", "pebble"]) {
+      const seats = seatsIn(id);
+      assert.equal(seats.length, 12, `${ZONE_NAMES[id]} has 12 chairs`);
+      for (const [c, r] of seats) assert.ok(findPath(22, 15, c, r), `${ZONE_NAMES[id]}: chair ${c},${r} reachable`);
+    }
   });
 });
 
@@ -84,8 +93,8 @@ describe("Wave and Walk over", { timeout: 120000 }, () => {
   });
 
   it("waving shows a notification to them and a 👋 above your head for everyone (no spamming)", async () => {
-    await asha.moveTo(at(22, 19));
-    await ravi.moveTo(at(36, 19));
+    await asha.moveTo(at(22, 15));
+    await ravi.moveTo(at(36, 15));
     await menuButton(asha, "Wave");
     await eventually(async () => (await toasts(ravi)).some((t) => t.includes("Asha waved at you") && t.includes("Walk over")), {
       message: "Ravi gets a wave notification",
@@ -101,8 +110,8 @@ describe("Wave and Walk over", { timeout: 120000 }, () => {
   });
 
   it("Walk over takes you to them on your own, even through a door into another room", async () => {
-    await asha.moveTo(at(25, 19)); // corridor
-    await ravi.moveTo(at(10, 9)); // inside the Meeting Room
+    await asha.moveTo(at(25, 15)); // corridor
+    await ravi.moveTo(at(10, 6)); // inside the Meeting Room
     await sleep(500);
     await menuButton(asha, "Walk over");
     await eventually(async () => !(await autoWalking(asha)) && (await distance(asha, "Ravi")) <= 64, {
@@ -114,8 +123,8 @@ describe("Wave and Walk over", { timeout: 120000 }, () => {
   });
 
   it("pressing a movement key stops the autopilot", async () => {
-    await asha.moveTo(at(36, 19));
-    await ravi.moveTo(at(8, 25));
+    await asha.moveTo(at(36, 15));
+    await ravi.moveTo(at(7, 24));
     await sleep(500);
     await menuButton(asha, "Walk over");
     await eventually(() => autoWalking(asha), { message: "autopilot started" });
@@ -125,8 +134,8 @@ describe("Wave and Walk over", { timeout: 120000 }, () => {
   });
 
   it("the Walk over button on a wave notification walks you to whoever waved", async () => {
-    await asha.moveTo(at(22, 19));
-    await ravi.moveTo(at(36, 19));
+    await asha.moveTo(at(22, 15));
+    await ravi.moveTo(at(36, 15));
     await sleep(2100); // past the wave cooldown
     await menuButton(asha, "Wave");
     await eventually(async () => (await ravi.page.$("#toasts .toast button")) !== null, { message: "toast with a button" });

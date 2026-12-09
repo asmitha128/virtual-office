@@ -12,9 +12,9 @@ describe("Chat and status", { timeout: 120000 }, () => {
     ravi = await joinOffice(office.url, "Ravi");
     cara = await joinOffice(office.url, "Cara");
     // Spread out so nobody is in a video call
-    await asha.moveTo(at(8, 19));
-    await ravi.moveTo(at(15, 19));
-    await cara.moveTo(at(25, 19));
+    await asha.moveTo(at(8, 15));
+    await ravi.moveTo(at(15, 15));
+    await cara.moveTo(at(25, 15));
     for (const p of [asha, ravi, cara]) await p.openPanel("chat");
   });
 

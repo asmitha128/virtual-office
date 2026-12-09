@@ -28,8 +28,8 @@ describe("Scheduled meetings", { timeout: 180000 }, () => {
     office = await startOffice();
     asha = await joinOffice(office.url, "Asha");
     ravi = await joinOffice(office.url, "Ravi");
-    await asha.moveTo(at(22, 19));
-    await ravi.moveTo(at(30, 19));
+    await asha.moveTo(at(22, 15));
+    await ravi.moveTo(at(30, 15));
   });
 
   after(async () => {
@@ -68,12 +68,17 @@ describe("Scheduled meetings", { timeout: 180000 }, () => {
     const clash = await schedule(ravi, { title: "Overlap", inMs: 3600000 + 30 * 60000 });
     assert.equal(clash.error, "The room is already booked then");
     assert.equal(clash.clash.title, "Design review");
+    // Same time, different room: fine (two teams can meet at once)
+    const other = await schedule(ravi, { title: "Overlap", inMs: 3600000 + 30 * 60000, room: "sky" });
+    assert.ok(other.meeting, JSON.stringify(other));
+    assert.equal(other.meeting.roomName, "Sky Room");
+    assert.equal((await cancel(ravi, other.meeting.id)).ok, true);
     assert.equal((await cancel(ravi, first.meeting.id)).ok, false, "only the organiser can cancel");
     assert.equal((await cancel(asha, first.meeting.id)).ok, true);
   });
 
   it("at the start time everyone invited gets a pop-up, and Join walks you to a chair in the room", async () => {
-    await ravi.moveTo(at(25, 19));
+    await ravi.moveTo(at(25, 15));
     const { meeting } = await schedule(asha, { title: "Standup", inMs: 2000 });
     await sleep(800);
     assert.deepEqual(await popups(ravi), [], "not yet");

@@ -86,7 +86,13 @@ function loadOfficeMap(tmj) {
     if (z.private) PRIVATE_ROOMS.push(z.id);
   }
 
-  OFFICE = { width, height, solid, seats, zones, spawn: toWorld(layer("Spawn").objects[0]) };
+  // The part of the map the camera fits on screen (the building); the whole map if not marked
+  const view = layer("View")?.objects[0];
+  OFFICE = {
+    width, height, solid, seats, zones,
+    spawn: toWorld(layer("Spawn").objects[0]),
+    view: view ? toWorld(view) : { x: 0, y: 0, width: width * MAP_TILE_SIZE, height: height * MAP_TILE_SIZE },
+  };
   return OFFICE;
 }
 

@@ -6,10 +6,10 @@ A small browser-based virtual office for teams of 20–30 people. Everyone gets 
 
 ## Features
 
-- A bright **pixel-art office** with original art drawn for this project: three spaces: a private **Meeting Room** (20-seat table), a **work area** with 20 desk seats in four groups plus a kitchen corner, and a **lounge** (sofas, ping-pong), with a **garden** around the building (trees, pond, benches) you can walk out into
+- A bright **pixel-art office** with original art drawn for this project, compact enough to **fit on one laptop screen** (the camera zooms to fit the building whatever your window size). Along the top, four private meeting rooms side by side: the **Meeting Room** (20-seat table) and **Sky**, **Orchid** and **Pebble** (12 seats each). Below them a corridor, a **work area** with 20 desk seats in four groups, a kitchen corner, an open area by the front entrance, and a **lounge** (sofas, ping-pong), with a **garden** around the building (trees, pond, benches) you can walk out into
 - Walk around with arrow keys or WASD; walls and furniture block you, but you can sit on chairs, sofas and benches; tree tops and tall plants are drawn in front of you when you walk behind them
 - **Proximity video & audio:** within ~4 tiles of someone, you see and hear them; the closer you are, the louder they are; move ~5 tiles away and the call ends
-- **Private rooms for big meetings:** everyone inside the Meeting Room is in one call, however far apart they stand. Room calls run through a **LiveKit media server**, so large meetings don't overload anyone's laptop. Whoever is talking gets a green outline, and tiles shrink as more people join. Walls give privacy: nobody outside can hear in, even standing right by the wall. The top bar shows e.g. **🔒 Meeting Room · 3 here**
+- **Four private meeting rooms, usable at the same time:** different teams can meet at once, each room is its own separate call. Everyone inside a room is in one call, however far apart they stand. Room calls run through a **LiveKit media server**, so large meetings don't overload anyone's laptop. Whoever is talking gets a green outline, and tiles shrink as more people join. Walls give privacy: nobody outside can hear in, even standing right by the wall. The top bar shows e.g. **🔒 Meeting Room · 3 here**
 - **Screen sharing:** 🖥️ shares your screen with everyone you're in a call with, nearby people or your whole meeting room. Shared screens appear in a large panel; click for fullscreen. People who walk up (or into the room) while you're sharing see it straight away
 - **Meeting view (Google Meet style):** in a meeting room, the map gives way to a dark full-screen view: a header with the meeting's title, room, number of people and the time, and everyone's camera in a grid, as big as fits. When someone shares their screen it takes the main area and people move into a column beside it. **🗺️ Show map** switches back to the office (you stay in the call); **Leave** walks you out of the room
 - Mic and camera on/off buttons. Everyone you're in a call with sees a muted-mic badge on your tile, and your character's face instead of a black picture when your camera is off. People without a camera can still see and hear others
@@ -275,7 +275,7 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 
 ## Testing
 
-The project has **78 automated tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
+The project has **80 automated tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
 
 ```bash
 npm test
@@ -286,13 +286,13 @@ npm test
 | `tests/movement.test.js` | Players see each other move; walls; walking through every door off-centre (corner sliding); leaving |
 | `tests/chat.test.js` | Group chat and bubbles; typing doesn't move you; XSS-safe rendering; anti-spam; history and statuses for late joiners; private messages reach only the recipient |
 | `tests/video.test.js` | Peer-to-peer calls start when near and end when far; volume by distance; busy; people without a camera; leaving |
-| `tests/rooms.test.js` | Room passes refused outside the room; one LiveKit call per room at any distance; wall privacy; separate rooms; switching between LiveKit and P2P; busy |
+| `tests/rooms.test.js` | Room passes refused outside the room; one LiveKit call per room at any distance; wall privacy; separate rooms; two meetings at once in different rooms stay separate; switching between LiveKit and P2P; busy |
 | `tests/screen.test.js` | Sharing only when in a call; reaches exactly the people in the call; late joiners; Chrome's stop bar; auto-stop when alone; sharing in rooms via LiveKit |
 | `tests/sidebar.test.js` | People list with status and room; search; click a name to message; unread badge; invite link |
 | `tests/avatar.test.js` | Your chosen look is what others see; walking frames; facing walls; sitting on chairs and armchairs; look remembered; server rejects bad looks |
 | `tests/meetview.test.js` | Mute badges and faces in nearby calls and in rooms; the meeting view opens in a room with equal, big tiles; presenting layout when someone shares; Show map keeps you in the call; Leave walks you out and closes the view |
-| `tests/meetings.test.js` | Scheduling through the form; the server's checks (past times, missing title, double bookings, organiser-only cancel); the pop-up at the start time; Join walks you to a chair; invite lists; late joiners |
-| `tests/interactions.test.js` | Route finder (stays on walkable tiles, never cuts corners); seats and which way they face; waving (notification, 👋, no spamming); Walk over through a door; a movement key cancels it; the Walk over button on a wave notification |
+| `tests/meetings.test.js` | Scheduling through the form; the server's checks (past times, missing title, double bookings of a room, the same time in another room is fine, organiser-only cancel); the pop-up at the start time; Join walks you to a chair; invite lists; late joiners |
+| `tests/interactions.test.js` | Route finder (stays on walkable tiles, never cuts corners); seats and which way they face; the four meeting rooms and that every chair can be reached; waving (notification, 👋, no spamming); Walk over through a door; a movement key cancels it; the Walk over button on a wave notification |
 
 How the tests are built:
 - **No interference:** each test file starts its own office server on a random free port, with its own LiveKit room names, so tests never touch a running office.
@@ -353,6 +353,18 @@ How the tests are built:
 - **Scheduled meetings live in the server's memory.** Restarting the server forgets them, and people are invited by name (there are no accounts yet). A database and logins would fix both.
 
 ## Changelog
+
+### Compact layout that fits on one screen, upright laptops
+- **Fits on one screen:** the camera used a fixed zoom (1.5×), so on a laptop you only saw part of the office and it scrolled as you walked. Now `fitCamera()` in `game.js` picks the zoom that fits the whole building in the game area, and works it out again when the window or the sidebar changes size (Phaser's `resize` event). It stays between 0.6× and 1.5×, so people never get too small to see. The map marks the building's outline with a **View** rectangle (a new object layer, read by `map.js`), so a bit of garden may be cut off but the building isn't
+- **New, more compact layout** (`tools/build-map.js`, map 46×32, was 62×38): the four meeting rooms sit side by side along the top, each with a doorway onto a corridor. Below the corridor, from left to right: desks, kitchen, an open area by the entrance, and the lounge. The garden around it is a thin strip. Seat counts are the same as before (20 + 12 + 12 + 12 in the rooms, 20 desks)
+- **Laptops seen from behind** (`tools/draw-tiles.js`): the lid used to be drawn flat, so it looked like the laptop was lying on the desk. Now we see the back of the lid standing upright, with a logo, a hinge and a shadow, hiding the keyboard behind it
+- Tests: positions updated for the new layout (same 80 tests)
+
+### More meeting rooms: several meetings at the same time
+- `tools/build-map.js`: the building is wider (map 62×38, was 46×38). Behind the old east wall (now with a doorway) there's a corridor and an **east wing** with three new private rooms, one above the other: **Sky Room** (blue carpet), **Orchid Room** (purple), **Pebble Room** (grey). Each has a 12-seat table, a TV and its own doorway onto the corridor. The garden was extended around it
+- Nothing else needed changing: every part of the app reads the list of rooms from the map (zones marked `private: true`). So each room automatically gets its own LiveKit call (`office-sky`, `office-orchid`...), appears in the schedule form's "Where" list, shows its name in the meeting view header, and works with Join. A room can only be booked once at a time, but different rooms can have meetings at the same time
+- **Fix (`game.js`, Walk over / Join):** on a slow or busy computer the game draws fewer frames per second, so each frame moves you further (16 px instead of 3). The autopilot needed to get within 4 px of a chair to count as "arrived", so it could overshoot back and forth forever next to the chair. Now arriving means standing on the chair's tile (the existing seat code then slides you to the middle and sits you down), and "close enough" is never smaller than one frame's step
+- Tests: the four rooms and their reachable chairs; same time in another room can be booked; two meetings at once stay separate calls; `eventually()` now prints its debugging details as JSON; 80 tests in total
 
 ### Meeting view (Google Meet style)
 - `meetview.js` (new): when your meeting-room call connects (`meeting.js` tells it), it puts classes on `<body>` (`in-meeting`, `meeting-view`, `presenting`, `meeting-minimised`) and `style.css` turns the usual tile strip into a full-screen grid over a dark backdrop. No second set of video elements: the same tiles and shared screens are just laid out differently

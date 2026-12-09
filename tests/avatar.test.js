@@ -19,8 +19,8 @@ describe("Avatars", { timeout: 120000 }, () => {
     office = await startOffice();
     asha = await joinOffice(office.url, "Asha", { look: ashaLook });
     ravi = await joinOffice(office.url, "Ravi");
-    await asha.moveTo(at(22, 19));
-    await ravi.moveTo(at(30, 19));
+    await asha.moveTo(at(22, 15));
+    await ravi.moveTo(at(30, 15));
   });
 
   after(async () => {
@@ -54,7 +54,7 @@ describe("Avatars", { timeout: 120000 }, () => {
   });
 
   it("walking into a wall turns you to face it, without walking on the spot", async () => {
-    await asha.moveTo([400, 280]); // Meeting Room, right below the top wall
+    await asha.moveTo([400, 176]); // Meeting Room, right below the top wall
     await asha.page.keyboard.down("ArrowUp");
     await sleep(400);
     const frame = (await seen(asha, "Asha")).frame;
@@ -83,9 +83,9 @@ describe("Avatars", { timeout: 120000 }, () => {
   });
 
   it("standing still on a chair sits you down, facing the desk, for everyone", async () => {
-    await asha.moveTo([31 * 32 + 22, 10 * 32 + 21]); // a bit off the middle of a desk chair (col 31, row 10)
+    await asha.moveTo([5 * 32 + 22, 16 * 32 + 21]); // a bit off the middle of a desk chair (col 5, row 16)
     await eventually(async () => (await seen(asha, "Asha")).frame === `down-${AVATAR.SIT}`, { message: "Asha sits" });
-    assert.deepEqual(await asha.position(), { x: 31 * 32 + 16, y: 10 * 32 + 16, zone: "office" }, "slid into the middle of the chair");
+    assert.deepEqual(await asha.position(), { x: 5 * 32 + 16, y: 16 * 32 + 16, zone: "office" }, "slid into the middle of the chair");
     await eventually(async () => (await seen(ravi, "Asha")).frame === `down-${AVATAR.SIT}`, { message: "Ravi sees her sitting" });
 
     // Walk away = stand up
@@ -94,7 +94,7 @@ describe("Avatars", { timeout: 120000 }, () => {
   });
 
   it("you face the way the seat faces (armchair facing right)", async () => {
-    await asha.moveTo(at(22, 24)); // lounge armchair, facing the coffee table on its right
+    await asha.moveTo(at(30, 19)); // lounge armchair, facing the coffee table on its right
     await eventually(async () => (await seen(asha, "Asha")).frame === `right-${AVATAR.SIT}`, { message: "sits facing right" });
   });
 

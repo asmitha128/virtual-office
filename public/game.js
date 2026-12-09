@@ -8,6 +8,7 @@ const PROXIMITY_CHECK_INTERVAL = 200; // check who's nearby 5 times a second (ev
 const WALK_FRAME_MS = 130;  // how long each walking frame shows
 const WALK_CYCLE = [1, 0, 2, 0]; // step, stand, other step, stand
 const ARRIVE_DISTANCE = 48; // "Walk over" stops this close to the person (well inside call range)
+const MIN_ZOOM = 0.6, MAX_ZOOM = 1.5; // how far the camera may zoom out / in to fit the building
 const REPLAN_MS = 700;      // "Walk over" re-plans the route this often (the person may be moving)
 const SIT_DELAY_MS = 300;   // stand still on a chair/sofa this long and you sit down
 
@@ -78,9 +79,11 @@ class OfficeScene extends Phaser.Scene {
     const worldHeight = this.map.heightInPixels * MAP_SCALE;
     this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
 
-    // Camera: stay inside the map, zoomed in a bit
+    // Camera: stay inside the map, and zoom so the whole building fits on screen.
+    // Worked out again whenever the window (or the sidebar) changes size.
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
-    this.cameras.main.setZoom(1.5);
+    this.fitCamera();
+    this.scale.on("resize", () => this.fitCamera());
 
     // Keyboard: arrow keys + WASD
     this.cursors = this.input.keyboard.createCursorKeys();
@@ -371,7 +374,7 @@ class OfficeScene extends Phaser.Scene {
     // Pressing any movement key takes back control from "Walk over"
     if ((dx !== 0 || dy !== 0) && this.autoWalk) this.stopWalking();
     // "Walk over": the autopilot steers instead of the keys
-    if (this.autoWalk) [dx, dy] = this.autoWalkStep(time);
+    if (this.autoWalk) [dx, dy] = this.autoWalkStep(time, delta);
 
     const velocity = new Phaser.Math.Vector2(dx, dy).normalize().scale(SPEED); // normalize so diagonal isn't faster
 
@@ -452,6 +455,15 @@ class OfficeScene extends Phaser.Scene {
     this.walkToTile(seat[0], seat[1], roomName);
   }
 
+  // Zoom so the building (OFFICE.view) fits in the game area, a little cut off at most.
+  // Never closer than 1.5x (too zoomed in to see much), never further than 0.6x (too small to see people).
+  fitCamera() {
+    const cam = this.cameras.main;
+    const v = OFFICE.view;
+    const fit = Math.min(cam.width / v.width, cam.height / v.height);
+    cam.setZoom(Phaser.Math.Clamp(fit, MIN_ZOOM, MAX_ZOOM));
+  }
+
   // "Leave" in a meeting: walk out of the room to the nearest spot clear of it.
   // Search outwards from where we stand (breadth-first: nearest tiles first) for a walkable
   // tile at least 4 tiles away from the room, so we end up past the doorway, not in it.
@@ -488,9 +500,13 @@ class OfficeScene extends Phaser.Scene {
   }
 
   // Returns the direction to walk this frame, as [dx, dy] (or [0, 0] when done)
-  autoWalkStep(time) {
+  autoWalkStep(time, delta) {
     const me = this.me.sprite;
     const walk = this.autoWalk;
+    // How far we move in one frame. On a slow or busy computer frames come less often, so each
+    // step is bigger; "close enough" must be at least one step, or we'd overshoot back and forth.
+    const reach = Math.max(4, (SPEED * delta) / 1000);
+    const tileOf = (v) => Math.floor(v / TILE);
 
     // Where are we going? A person (who may move) or a fixed tile
     let goalX, goalY, goalName;
@@ -510,9 +526,10 @@ class OfficeScene extends Phaser.Scene {
     }
     const toX = goalX - me.x, toY = goalY - me.y;
 
-    // Arrived? At a person: stop next to them and turn to face them. At a tile: stop on it
-    // (if it's a seat, settleIntoSeat() then sits us down).
-    if (walk.tile ? Math.hypot(toX, toY) < 4 : Math.hypot(toX, toY) <= ARRIVE_DISTANCE) {
+    // Arrived? At a person: stop next to them and turn to face them. At a tile: stop once we're
+    // standing on it (if it's a seat, settleIntoSeat() then slides us to its middle and sits us down).
+    const onGoalTile = walk.tile && tileOf(me.x) === walk.tile[0] && tileOf(me.y) === walk.tile[1];
+    if (walk.tile ? onGoalTile || Math.hypot(toX, toY) < reach : Math.hypot(toX, toY) <= ARRIVE_DISTANCE) {
       this.stopWalking();
       if (!walk.tile) this.me.dir = Math.abs(toX) > Math.abs(toY) ? (toX < 0 ? "left" : "right") : toY < 0 ? "up" : "down";
       return [0, 0];
@@ -520,8 +537,7 @@ class OfficeScene extends Phaser.Scene {
 
     // (Re-)plan the route from the tile we're on to the goal's tile
     if (time - walk.plannedAt > REPLAN_MS || walk.path.length === 0) {
-      const tile = (v) => Math.floor(v / TILE);
-      const path = findPath(tile(me.x), tile(me.y), tile(goalX), tile(goalY));
+      const path = findPath(tileOf(me.x), tileOf(me.y), tileOf(goalX), tileOf(goalY));
       walk.plannedAt = time;
       if (!path) {
         this.stopWalking();
@@ -534,7 +550,7 @@ class OfficeScene extends Phaser.Scene {
     // Head for the middle of the next tile on the route; once there, aim for the one after
     let [col, row] = walk.path[0];
     let wx = col * TILE + TILE / 2, wy = row * TILE + TILE / 2;
-    if (Math.hypot(wx - me.x, wy - me.y) < 4) {
+    if (Math.hypot(wx - me.x, wy - me.y) < reach) {
       walk.path.shift();
       if (walk.path.length === 0) return [Math.sign(toX), Math.sign(toY)];
       [col, row] = walk.path[0];
@@ -543,7 +559,7 @@ class OfficeScene extends Phaser.Scene {
     }
     const dx = wx - me.x, dy = wy - me.y;
     // Small differences count as 0, so we walk straight instead of wobbling
-    return [Math.abs(dx) > 2 ? Math.sign(dx) : 0, Math.abs(dy) > 2 ? Math.sign(dy) : 0];
+    return [Math.abs(dx) > reach / 2 ? Math.sign(dx) : 0, Math.abs(dy) > reach / 2 ? Math.sign(dy) : 0];
   }
 
   // An emoji above someone's head that floats up and fades away

@@ -32,9 +32,9 @@ describe("Meeting view", { timeout: 180000 }, () => {
     ravi = await joinOffice(office.url, "Ravi");
     cara = await joinOffice(office.url, "Cara");
     for (const p of [asha, ravi, cara]) await p.page.setViewport({ width: 1280, height: 800 });
-    await asha.moveTo(at(22, 19));
-    await ravi.moveTo(at(30, 19));
-    await cara.moveTo(at(36, 25));
+    await asha.moveTo(at(22, 15));
+    await ravi.moveTo(at(30, 15));
+    await cara.moveTo(at(39, 20));
   });
 
   after(async () => {
@@ -44,7 +44,7 @@ describe("Meeting view", { timeout: 180000 }, () => {
   });
 
   it("nearby calls show a muted-mic badge and your face when you switch them off", async () => {
-    await ravi.moveTo(at(24, 19)); // next to Asha
+    await ravi.moveTo(at(24, 15)); // next to Asha
     await eventually(async () => (await asha.connectedTo()).includes("Ravi"), { timeout: 15000, message: "call connected" });
     assert.equal(await bodyHas(asha, "meeting-view"), false, "no meeting view in open space");
     await ravi.page.click("#mic-btn");
@@ -66,9 +66,9 @@ describe("Meeting view", { timeout: 180000 }, () => {
 
   it("walking into the meeting room opens the meeting view with big tiles for everyone", async (t) => {
     if (!livekit.available) return t.skip("LiveKit server not installed (brew install livekit)");
-    await asha.moveTo(at(8, 11));
-    await ravi.moveTo(at(10, 13));
-    await cara.moveTo(at(14, 11));
+    await asha.moveTo(at(5, 6));
+    await ravi.moveTo(at(8, 10));
+    await cara.moveTo(at(12, 6));
     for (const p of [asha, ravi, cara]) {
       await eventually(async () => (await p.meeting())?.others.length === 2, { timeout: 15000, message: `${p.name} in the call` });
       await eventually(() => bodyHas(p, "meeting-view"), { message: `${p.name} sees the meeting view` });

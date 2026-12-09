@@ -16,8 +16,8 @@ describe("Sidebar", { timeout: 120000 }, () => {
     office = await startOffice();
     asha = await joinOffice(office.url, "Asha");
     ravi = await joinOffice(office.url, "Ravi");
-    await asha.moveTo(at(22, 19));
-    await ravi.moveTo(at(10, 9)); // in the Meeting Room
+    await asha.moveTo(at(22, 15));
+    await ravi.moveTo(at(10, 6)); // in the Meeting Room
   });
 
   after(async () => {
