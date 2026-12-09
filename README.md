@@ -11,7 +11,8 @@ A small browser-based virtual office for teams of 20–30 people. Everyone gets 
 - **Proximity video & audio:** within ~4 tiles of someone, you see and hear them; the closer you are, the louder they are; move ~5 tiles away and the call ends
 - **Private rooms for big meetings:** everyone inside the Meeting Room is in one call, however far apart they stand. Room calls run through a **LiveKit media server**, so large meetings don't overload anyone's laptop. Whoever is talking gets a green outline, and tiles shrink as more people join. Walls give privacy: nobody outside can hear in, even standing right by the wall. The top bar shows e.g. **🔒 Meeting Room · 3 here**
 - **Screen sharing:** 🖥️ shares your screen with everyone you're in a call with, nearby people or your whole meeting room. Shared screens appear in a large panel; click for fullscreen. People who walk up (or into the room) while you're sharing see it straight away
-- Mic and camera on/off buttons; people without a camera can still see and hear others
+- **Meeting view (Google Meet style):** in a meeting room, the map gives way to a dark full-screen view: a header with the meeting's title, room, number of people and the time, and everyone's camera in a grid, as big as fits. When someone shares their screen it takes the main area and people move into a column beside it. **🗺️ Show map** switches back to the office (you stay in the call); **Leave** walks you out of the room
+- Mic and camera on/off buttons. Everyone you're in a call with sees a muted-mic badge on your tile, and your character's face instead of a black picture when your camera is off. People without a camera can still see and hear others
 - Busy people get no calls
 - **Pixel-art characters:** pick your look on the join screen (5 skin tones, 6 hair colours, 3 hairstyles, 8 shirt colours, or 🎲 random) with a live walking preview. Characters face the way they walk and animate while moving, for you and for everyone watching. Your look and name are remembered for next time
 - See everyone else move live, with name labels
@@ -201,7 +202,7 @@ sequenceDiagram
 | `setStatus` | client → server | `"available"`, `"busy"` or `"away"` | Change my status |
 | `playerStatus` | server → all | `{ id, status }` | Someone's status changed |
 | `roomToken` | client → server (with reply) | `"m"` or `"h"` → `{ url, token, roomName }` or `{ error }` | Ask for a LiveKit pass for the room you're standing in |
-| `signal` | client → server | `{ to, data }` | WebRTC message for one player (`data.type`: `offer`, `answer`, `candidate`, `screen` or `hangup`) |
+| `signal` | client → server | `{ to, data }` | WebRTC message for one player (`data.type`: `offer`, `answer`, `candidate`, `screen`, `media` (mic/camera on or off) or `hangup`) |
 | `signal` | server → one client | `{ from, data }` | The same message, delivered to that player only |
 | `playerLeft` | server → all | `id` | Someone disconnected |
 
@@ -234,6 +235,7 @@ ashproj/
     ├── schedule.js    # Meetings panel: schedule form, calendar list, the "meeting starting" pop-up
     ├── video.js       # Camera/mic, peer-to-peer calls in open space, video tiles
     ├── meeting.js     # Room calls through LiveKit (join/leave as you walk in/out)
+    ├── meetview.js    # The Google-Meet-style view for room calls (gallery / presenting layouts)
     └── game.js        # Phaser game: map, movement, "Walk over" autopilot, networking, avatars, bubbles, emotes
 ```
 
@@ -273,7 +275,7 @@ Open **http://localhost:3000** in two or more browser tabs, join with different 
 
 ## Testing
 
-The project has **71 automated tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
+The project has **78 automated tests**. They open real Chrome browsers (one per simulated person, each with a fake camera and microphone), move avatars around, and check what every person sees and hears.
 
 ```bash
 npm test
@@ -288,6 +290,7 @@ npm test
 | `tests/screen.test.js` | Sharing only when in a call; reaches exactly the people in the call; late joiners; Chrome's stop bar; auto-stop when alone; sharing in rooms via LiveKit |
 | `tests/sidebar.test.js` | People list with status and room; search; click a name to message; unread badge; invite link |
 | `tests/avatar.test.js` | Your chosen look is what others see; walking frames; facing walls; sitting on chairs and armchairs; look remembered; server rejects bad looks |
+| `tests/meetview.test.js` | Mute badges and faces in nearby calls and in rooms; the meeting view opens in a room with equal, big tiles; presenting layout when someone shares; Show map keeps you in the call; Leave walks you out and closes the view |
 | `tests/meetings.test.js` | Scheduling through the form; the server's checks (past times, missing title, double bookings, organiser-only cancel); the pop-up at the start time; Join walks you to a chair; invite lists; late joiners |
 | `tests/interactions.test.js` | Route finder (stays on walkable tiles, never cuts corners); seats and which way they face; waving (notification, 👋, no spamming); Walk over through a door; a movement key cancels it; the Walk over button on a wave notification |
 
@@ -333,6 +336,7 @@ How the tests are built:
 - [x] **Step 6b:** Walking characters + choose your look (skin, hair, hairstyle, shirt)
 - [x] **Extra:** Wave at people, "Walk over" autopilot, bottom control bar, notifications
 - [x] **Extra:** Sitting on chairs, scheduled meetings with a Join pop-up, slimmer sidebar
+- [x] **Extra:** Google-Meet-style meeting view, mute badges
 - [ ] **Step 7:** One unique feature (e.g. focus-mode desks)
 - [ ] **Step 8:** Deploy, load-test with 30 bot players, record metrics
 
@@ -349,6 +353,16 @@ How the tests are built:
 - **Scheduled meetings live in the server's memory.** Restarting the server forgets them, and people are invited by name (there are no accounts yet). A database and logins would fix both.
 
 ## Changelog
+
+### Meeting view (Google Meet style)
+- `meetview.js` (new): when your meeting-room call connects (`meeting.js` tells it), it puts classes on `<body>` (`in-meeting`, `meeting-view`, `presenting`, `meeting-minimised`) and `style.css` turns the usual tile strip into a full-screen grid over a dark backdrop. No second set of video elements: the same tiles and shared screens are just laid out differently
+- **Gallery layout:** for N people it tries every number of columns and keeps the one with the biggest tiles that still fit (4:3, like our cameras). The tiles have a fixed size and wrap, so a shorter last row is centred. It's recalculated when people come and go, someone starts or stops sharing, or the window or sidebar changes size (`MutationObserver`, `ResizeObserver`)
+- **Presenting layout:** a shared screen fills the main area; people go into a 220 px column on the right
+- **Header:** meeting title (from the calendar, if a scheduled meeting is on in that room), room, number of people, clock. **Show map** / **Meeting view** toggles the view, **Leave** (`leaveRoom` in `game.js`) searches outwards from where you stand for the nearest floor at least 4 tiles clear of the room and walks you there
+- **Mute badges and faces:** pressing mic/camera now tells the others. In rooms, LiveKit's own mute signal (`publication.mute()`), which everyone receives as `TrackMuted`/`TrackUnmuted`. In nearby calls, a new `media` signal message. Tiles show a muted-mic badge, and the person's pixel-art face in a circle when their camera is off (instead of a black picture or the old 🎧)
+- Cameras now capture 640×480 (was 320×240) so big tiles stay sharp. Peer-to-peer calls still send half size at most 300 kbps (`limitCamera`), so open-space calls cost the same as before; in rooms LiveKit's simulcast sends each viewer the size their tile needs
+- `ui.js`: `faceUrl(look)`, the face picture, shared by the People list and the video tiles
+- Tests: new `meetview.test.js` (7 tests); 78 tests in total
 
 ### Sitting, scheduled meetings, slimmer sidebar
 - **Sitting** (`avatar.js`, `map.js`, `game.js`, `tools/`): characters got a 4th frame, sitting (body lower, lap and feet drawn). In the tile art, chairs, sofas, armchairs, stools and benches now say which way you face when sitting on them (`seat`), and `build-map.js` copies that into the Tiled map as a tile property. `map.js` reads it: `seatAt(col, row)` and `seatsIn(room)`; stools are `auto` and face the table next to them. In the game, if you stand still on a seat for 0.3 s you slide into the middle of it; anyone standing still in the middle of a seat is drawn sitting. Every browser works this out from positions alone, so sitting needs **no new network messages**

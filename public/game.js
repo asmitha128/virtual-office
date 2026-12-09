@@ -452,6 +452,37 @@ class OfficeScene extends Phaser.Scene {
     this.walkToTile(seat[0], seat[1], roomName);
   }
 
+  // "Leave" in a meeting: walk out of the room to the nearest spot clear of it.
+  // Search outwards from where we stand (breadth-first: nearest tiles first) for a walkable
+  // tile at least 4 tiles away from the room, so we end up past the doorway, not in it.
+  leaveRoom() {
+    const me = this.me;
+    const zone = me && zoneAt(me.sprite.x, me.sprite.y);
+    if (!zone?.private) return;
+    const c0 = zone.x / TILE, c1 = (zone.x + zone.width) / TILE - 1;
+    const r0 = zone.y / TILE, r1 = (zone.y + zone.height) / TILE - 1;
+    const awayFromRoom = (c, r) => Math.max(c0 - c, c - c1, r0 - r, r - r1) >= 4;
+
+    const start = [Math.floor(me.sprite.x / TILE), Math.floor(me.sprite.y / TILE)];
+    const seen = new Set([start.join()]);
+    const queue = [start];
+    while (queue.length && seen.size < 4000) {
+      const [c, r] = queue.shift();
+      if (awayFromRoom(c, r)) {
+        this.walkToTile(c, r, "the door");
+        return;
+      }
+      for (const [dc, dr] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+        const next = [c + dc, r + dr];
+        if (!seen.has(next.join()) && isWalkableTile(...next)) {
+          seen.add(next.join());
+          queue.push(next);
+        }
+      }
+    }
+    this.ui.toast("Can't find the way out");
+  }
+
   stopWalking() {
     this.autoWalk = null;
   }

@@ -105,8 +105,14 @@ body:not(.in-office) { --sidebar-w: 0px; }
   padding: 6px;
   border-radius: 14px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
-  z-index: 7;
+  z-index: 8; /* above the meeting view */
+  white-space: nowrap; /* keep "Mic on" on one line, even when the bar is wide */
 }
+/* Buttons that only make sense during a meeting-room call */
+.meeting-only { display: none; }
+body.in-meeting .meeting-only { display: inline-block; }
+#leave-btn { background: #e5484d; color: #fff; }
+#leave-btn:hover { background: #cf3a3f; }
 .controls-divider { width: 1px; height: 24px; background: #e3e5eb; margin: 0 2px; }
 
 #status-select {
@@ -424,14 +430,92 @@ body.panel-collapsed #panel { display: none; }
   border-radius: 6px;
 }
 
-/* Someone with no camera: show an icon instead of an empty black box */
-.video-tile:not(.has-video)::before {
-  content: "🎧";
-  position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 32px;
+/* Camera off (or no camera): their character's face in a circle instead of a black box.
+   "cam-off" comes from peer-to-peer calls, a missing "has-video" from everywhere else.
+   The background numbers crop the head out of the 16x24 character, at any circle size. */
+.tile-face {
+  display: none;
+  position: absolute; left: 50%; top: 46%;
+  transform: translate(-50%, -50%);
+  height: 46%; aspect-ratio: 1;
+  border-radius: 50%;
+  background-repeat: no-repeat;
+  background-size: 141% 212%;
+  background-position: 50% 2.6%;
+  image-rendering: pixelated;
 }
-.video-tile:not(.has-video) video { opacity: 0; }
+.video-tile:not(.has-video) .tile-face, .video-tile.cam-off .tile-face { display: block; }
+.video-tile:not(.has-video) video, .video-tile.cam-off video { opacity: 0; }
+
+/* Muted mic badge, top right */
+.tile-mic {
+  display: none;
+  position: absolute; top: 6px; right: 6px;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: rgba(32, 33, 36, 0.75);
+  align-items: center; justify-content: center;
+}
+.tile-mic svg { width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.video-tile.mic-off .tile-mic { display: flex; }
+
+/* ---------- Meeting view (Google Meet style, see meetview.js) ---------- */
+#meet-view { display: none; }
+body.meeting-view #meet-view {
+  display: block;
+  position: fixed; top: 0; right: 0; bottom: 0; left: var(--sidebar-w);
+  background: #1b1e26;
+  z-index: 6;
+}
+body.meeting-view #hud { display: none; } /* the header shows the room instead */
+#meet-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 20px;
+  color: #e8eaed;
+}
+#meet-title { font-size: 17px; font-weight: 700; }
+#meet-sub { font-size: 12px; color: #9aa0a6; margin-top: 2px; }
+#meet-clock { font-size: 15px; font-weight: 600; color: #c4c7cc; }
+
+/* Gallery: the usual tiles, big, filling the screen. meetview.js sets --tile-w/--tile-h */
+body.meeting-view #video-strip {
+  top: 64px; bottom: 88px;
+  left: calc(var(--sidebar-w) + 16px); right: 16px;
+  width: auto; max-width: none;
+  transform: none;
+  gap: 10px;
+  align-content: center;
+  z-index: 7;
+  pointer-events: auto;
+}
+body.meeting-view #video-strip .video-tile {
+  width: var(--tile-w, 160px); height: var(--tile-h, 120px);
+  border-radius: 12px;
+  background: #2d313b;
+  box-shadow: none;
+}
+body.meeting-view .video-name { left: 10px; bottom: 10px; font-size: 13px; padding: 3px 8px; background: rgba(0, 0, 0, 0.45); }
+body.meeting-view .tile-mic { top: 10px; right: 10px; width: 28px; height: 28px; }
+body.meeting-view .tile-mic svg { width: 16px; height: 16px; }
+body.meeting-view .video-tile.speaking { outline: 4px solid #2ecc71; outline-offset: -4px; }
+
+/* Presenting: the shared screen fills the main area, people go into a column on the right */
+body.presenting #video-strip {
+  left: auto; width: 220px;
+  flex-direction: column; flex-wrap: nowrap;
+  justify-content: safe center;
+  overflow-y: auto;
+}
+body.presenting #screen-stage {
+  top: 64px; bottom: 88px;
+  left: calc(var(--sidebar-w) + 16px); right: calc(16px + 220px + 12px);
+  width: auto;
+  flex-direction: row;
+  gap: 10px;
+  z-index: 7;
+}
+body.presenting .screen-tile { flex: 1; border-radius: 12px; box-shadow: none; }
+body.presenting .screen-tile video { width: 100%; height: 100%; max-height: none; }
 
 /* ---------- Card when you click someone ---------- */
 #player-menu {

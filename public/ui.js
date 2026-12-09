@@ -18,19 +18,22 @@ function faceIcon(look, color) {
   const el = document.createElement("div");
   el.className = "avatar";
   el.style.backgroundColor = toCssColor(color ?? 0x888888);
-  if (look) {
-    const key = lookKey(look);
-    if (!faceCache[key]) {
-      // Draw the standing, facing-down frame and keep it as an image
-      const frame = document.createElement("canvas");
-      frame.width = AVATAR.W;
-      frame.height = AVATAR.H;
-      frame.getContext("2d").drawImage(makeAvatarSheet(look), 0, 0, AVATAR.W, AVATAR.H, 0, 0, AVATAR.W, AVATAR.H);
-      faceCache[key] = frame.toDataURL();
-    }
-    el.style.backgroundImage = `url(${faceCache[key]})`;
-  }
+  if (look) el.style.backgroundImage = faceUrl(look);
   return el;
+}
+
+// The standing, facing-down frame of a look as a CSS image: url(data:image/png...)
+// (drawn once per look and kept)
+function faceUrl(look) {
+  const key = lookKey(look);
+  if (!faceCache[key]) {
+    const frame = document.createElement("canvas");
+    frame.width = AVATAR.W;
+    frame.height = AVATAR.H;
+    frame.getContext("2d").drawImage(makeAvatarSheet(look), 0, 0, AVATAR.W, AVATAR.H, 0, 0, AVATAR.W, AVATAR.H);
+    faceCache[key] = `url(${frame.toDataURL()})`;
+  }
+  return faceCache[key];
 }
 
 function initUI(socket, scene) {

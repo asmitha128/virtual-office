@@ -123,6 +123,22 @@
     <button id="mic-btn" class="hud-btn">🎤 Mic</button>
     <button id="cam-btn" class="hud-btn">📷 Cam</button>
     <button id="share-btn" class="hud-btn">🖥️ Share screen</button>
+    <span class="controls-divider meeting-only"></span>
+    <button id="view-btn" class="hud-btn meeting-only">🗺️ Show map</button>
+    <button id="leave-btn" class="hud-btn meeting-only" title="Walk out of the room">Leave</button>
+  </div>
+
+  <!-- Meeting view (Google Meet style): a dark screen over the map while you're in a
+       meeting-room call. The tiles and shared screens on top of it are the usual
+       #video-strip and #screen-stage, laid out differently (see meetview.js). -->
+  <div id="meet-view">
+    <header id="meet-header">
+      <div>
+        <div id="meet-title"></div>
+        <div id="meet-sub"></div>
+      </div>
+      <div id="meet-clock"></div>
+    </header>
   </div>
 
   <!-- Notifications ("Asha waved at you") -->
@@ -148,6 +164,7 @@
   <script src="ui.js"></script>
   <script src="schedule.js"></script>
   <script src="meeting.js"></script>
+  <script src="meetview.js"></script>
   <script src="video.js"></script>
   <script src="game.js"></script>
 </body>

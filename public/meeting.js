@@ -12,7 +12,8 @@
 const RETRY_AFTER_FAILURE_MS = 5000;
 
 function initMeeting(socket, scene, media) {
-  // media = helpers from video.js: { getLocalStream, getScreenTrack, showScreen, hideScreen, addTile, notice }
+  // media = helpers from video.js: { onRoom, getLocalStream, getScreenTrack, showScreen,
+  //                                   hideScreen, addTile, notice }
   const { Room, RoomEvent, Track } = LivekitClient;
 
   let room = null;       // the LiveKit connection, or null
@@ -69,12 +70,15 @@ function initMeeting(socket, scene, media) {
       .on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
       .on(RoomEvent.TrackUnpublished, onTrackUnpublished)
       .on(RoomEvent.ActiveSpeakersChanged, showSpeakers)
+      .on(RoomEvent.TrackMuted, (pub, p) => showMuted(pub, p, true))
+      .on(RoomEvent.TrackUnmuted, (pub, p) => showMuted(pub, p, false))
       .on(RoomEvent.Disconnected, () => {
         // Kicked out or network lost: clean up; sync() will rejoin if still in the room
         if (room === r) {
           clearTiles();
           room = null;
           currentId = null;
+          media.onRoom(null);
         }
       });
 
@@ -87,6 +91,7 @@ function initMeeting(socket, scene, media) {
     room = r;
     currentId = id;
     lastNotice = "";
+    media.onRoom(id); // open the meeting view
 
     // 3. People already in the room
     for (const p of r.remoteParticipants.values()) ensureTile(p);
@@ -96,7 +101,8 @@ function initMeeting(socket, scene, media) {
     for (const track of stream?.getTracks() ?? []) {
       const source = track.kind === "video" ? Track.Source.Camera : Track.Source.Microphone;
       try {
-        await r.localParticipant.publishTrack(track, { source, simulcast: true });
+        const pub = await r.localParticipant.publishTrack(track, { source, simulcast: true });
+        if (!track.enabled) await pub.mute(); // came in muted: tell the others
       } catch (err) {
         // We can still see and hear everyone else; they just won't get this track
         console.warn("Could not publish", track.kind, err);
@@ -113,6 +119,7 @@ function initMeeting(socket, scene, media) {
     room = null;
     currentId = null;
     clearTiles();
+    media.onRoom(null); // close the meeting view
     await r.disconnect(false); // false = keep our camera/mic running
   }
 
@@ -150,7 +157,30 @@ function initMeeting(socket, scene, media) {
       return;
     }
     track.attach(t.video); // audio and video both go into the same <video> element
-    if (track.kind === Track.Kind.Video) t.tile.classList.add("has-video");
+    showMuted(publication, participant, publication.isMuted);
+  }
+
+  // Someone muted/unmuted their mic or camera (LiveKit tells everyone in the room).
+  // Muted mic → a badge on their tile. Camera off → their face instead of a black picture.
+  function showMuted(publication, participant, muted) {
+    const tile = tiles[participant.identity]?.tile;
+    if (!tile) return; // (our own tile is updated by video.js)
+    if (publication.source === Track.Source.Microphone) tile.classList.toggle("mic-off", muted);
+    if (publication.source === Track.Source.Camera) tile.classList.toggle("has-video", !muted);
+  }
+
+  // We pressed the mic or camera button: tell the room (kind = "audio" or "video")
+  async function setMuted(kind, muted) {
+    if (!room) return;
+    for (const pub of room.localParticipant.trackPublications.values()) {
+      if (pub.track?.mediaStreamTrack.kind !== kind || pub.source === Track.Source.ScreenShare) continue;
+      try {
+        if (muted) await pub.mute();
+        else await pub.unmute();
+      } catch (err) {
+        console.warn("Could not tell the room about mute", err);
+      }
+    }
   }
 
   function onTrackUnsubscribed(track, publication, participant) {
@@ -209,6 +239,7 @@ function initMeeting(socket, scene, media) {
 
   return {
     setRoom,
+    setMuted,
     publishScreen,
     unpublishScreen,
     leaveNow: () => setRoom(null),

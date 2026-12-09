@@ -32,6 +32,10 @@ const SLOT_SCREEN = 2;
 // you in no call while the room call connects.)
 const SHARE_GRACE_MS = 5000;
 
+// A microphone with a line through it (the muted badge on video tiles)
+const MIC_OFF_ICON =
+  '<svg viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-.4 1.5M9 9v2a3 3 0 0 0 4.5 2.6M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.4 6.4 0 0 1-.6 2.7M12 17.5V21M4 4l16 16"/></svg>';
+
 function initVideo(socket, scene) {
   const strip = document.getElementById("video-strip");
   const micBtn = document.getElementById("mic-btn");
@@ -53,7 +57,9 @@ function initVideo(socket, scene) {
   // ---------- 1. Get our camera + mic ----------
   async function startMedia() {
     // Try camera + mic, then mic only, then nothing (you can still see/hear others)
-    const attempts = [{ audio: true, video: { width: 320, height: 240 } }, { audio: true }];
+    // 640x480: sharp enough for big tiles in the meeting view. Peer-to-peer calls send it at
+    // half size (limitCamera), since those tiles are small.
+    const attempts = [{ audio: true, video: { width: 640, height: 480 } }, { audio: true }];
     for (const constraints of attempts) {
       try {
         localStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -64,19 +70,43 @@ function initVideo(socket, scene) {
     }
 
     if (localStream) {
-      const { tile, video } = addTile("me", "You", true);
+      const { video } = addTile("me", "You", true);
       video.srcObject = localStream;
-      tile.classList.toggle("has-video", localStream.getVideoTracks().length > 0);
+      showMyMediaState();
     }
     updateButtons();
   }
 
-  // Mute/unmute just switches the track off; the call keeps running
+  // Mute/unmute just switches the track off; the call keeps running.
+  // Everyone we're in a call with is told, so their screen shows a muted mic or our face.
   function toggleTrack(kind) {
     const track = localStream?.getTracks().find((t) => t.kind === kind);
     if (!track) return;
     track.enabled = !track.enabled;
+    showMyMediaState();
+    meeting.setMuted(kind, !track.enabled); // the room call (LiveKit tells the others)
+    for (const id of Object.keys(peers)) sendMediaState(id); // nearby calls
     updateButtons();
+  }
+
+  // Is our mic / camera on? (false if we don't have one)
+  function myMediaState() {
+    const audio = localStream?.getAudioTracks()[0];
+    const video = localStream?.getVideoTracks()[0];
+    return { mic: !!audio?.enabled, cam: !!video?.enabled };
+  }
+
+  // Our own tile: muted badge, and our face instead of a black picture when the camera is off
+  function showMyMediaState() {
+    const tile = strip.querySelector('.video-tile[data-id="me"]');
+    if (!tile) return;
+    const { mic, cam } = myMediaState();
+    tile.classList.toggle("mic-off", !mic);
+    tile.classList.toggle("has-video", cam);
+  }
+
+  function sendMediaState(id) {
+    send(id, { type: "media", ...myMediaState() });
   }
 
   function updateButtons() {
@@ -208,10 +238,25 @@ function initVideo(socket, scene) {
     video.playsInline = true;
     video.muted = isMe; // never play your own mic back to yourself (echo!)
     if (isMe) video.classList.add("mirror");
+
+    // Shown instead of the video when their camera is off: their character's face in a circle
+    const face = document.createElement("div");
+    face.className = "tile-face";
+    const player = isMe ? null : scene.players[id];
+    const look = isMe ? chosenLook() : player?.look;
+    if (look) face.style.backgroundImage = faceUrl(look);
+    face.style.backgroundColor = isMe ? "#3d4ad9" : toCssColor(player?.color ?? 0x5c6bc0);
+
+    // Muted-mic badge (shown when the tile has the "mic-off" class)
+    const mic = document.createElement("span");
+    mic.className = "tile-mic";
+    mic.title = "Microphone off";
+    mic.innerHTML = MIC_OFF_ICON;
+
     const label = document.createElement("span");
     label.className = "video-name";
     label.textContent = name;
-    tile.append(video, label);
+    tile.append(face, video, mic, label);
     strip.append(tile);
     return { tile, video };
   }
@@ -278,6 +323,18 @@ function initVideo(socket, scene) {
     return screenTrack;
   }
 
+  // Peer-to-peer tiles are small, so send our camera at half size (320x240) and a modest
+  // bitrate: with up to 6 calls at once, that keeps our upload light.
+  // (The meeting-room call sends full size; LiveKit picks the size each viewer needs.)
+  async function limitCamera(pc) {
+    const sender = pc.getTransceivers()[SLOT_CAMERA]?.sender;
+    const params = sender?.getParameters();
+    if (!params?.encodings?.length) return;
+    params.encodings[0].scaleResolutionDownBy = 2;
+    params.encodings[0].maxBitrate = 300000;
+    await sender.setParameters(params).catch((err) => console.warn("Could not limit camera", err));
+  }
+
   // Both sides: put our tracks into the slots
   async function fillSlots(pc) {
     const slots = pc.getTransceivers();
@@ -297,7 +354,9 @@ function initVideo(socket, scene) {
       peer.pc.addTransceiver("video", { direction: "sendrecv" });
       await fillSlots(peer.pc);
       await peer.pc.setLocalDescription(await peer.pc.createOffer());
+      await limitCamera(peer.pc);
       send(id, { type: "offer", sdp: peer.pc.localDescription.toJSON() });
+      sendMediaState(id);
       if (screenTrack) send(id, { type: "screen", on: true }); // already sharing when they walked up
     });
   }
@@ -346,7 +405,9 @@ function initVideo(socket, scene) {
         await pc.setRemoteDescription(data.sdp); // this creates the 3 slots on our side
         await fillSlots(pc);
         await pc.setLocalDescription(await pc.createAnswer());
+        await limitCamera(pc);
         send(from, { type: "answer", sdp: pc.localDescription.toJSON() });
+        sendMediaState(from);
         if (screenTrack) send(from, { type: "screen", on: true });
       } else if (data.type === "answer") {
         await pc.setRemoteDescription(data.sdp);
@@ -356,6 +417,10 @@ function initVideo(socket, scene) {
         // They started/stopped sharing: show/hide their screen
         if (data.on) showScreen(`p2p-${from}`, scene.players[from]?.name ?? "Someone").srcObject = peer.screenStream;
         else hideScreen(`p2p-${from}`);
+      } else if (data.type === "media") {
+        // They muted/unmuted: show a muted-mic badge, or their face instead of a black picture
+        peer.tile.classList.toggle("mic-off", !data.mic);
+        peer.tile.classList.toggle("cam-off", !data.cam);
       } else if (data.type === "hangup") {
         closePeer(from, false);
       }
@@ -409,8 +474,12 @@ function initVideo(socket, scene) {
     }
   }
 
+  // The Google-Meet-style view for room calls (meetview.js)
+  const meetView = initMeetView(scene);
+
   // The meeting-room call (LiveKit) shares our camera and tile helpers
   const meeting = initMeeting(socket, scene, {
+    onRoom: (id) => meetView.setRoom(id), // the room call connected (id) or ended (null)
     getLocalStream: () => localStream,
     getScreenTrack: () => screenTrack,
     showScreen,
@@ -420,5 +489,5 @@ function initVideo(socket, scene) {
   });
 
   // What game.js can use
-  return { startMedia, updateProximity, closePeer, closeAll, peers, meeting };
+  return { startMedia, updateProximity, closePeer, closeAll, peers, meeting, meetView };
 }
